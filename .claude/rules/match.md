@@ -23,6 +23,6 @@ return Match.value(shape).pipe(
 
 ## Use `Match.orElse` only for open input
 
-Use it for open-ended input, such as a string from the network. Parse an `unknown` with a schema first; `Match` doesn't validate.
+Use it for open-ended input, such as a string from the network.
 
 That's because the compiler must check our own unions when they grow.
