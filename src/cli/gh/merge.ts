@@ -84,10 +84,13 @@ const pullRequestToMerge = (changes: readonly StackChange[], trunk: string) =>
         message: `#${lowest.number} of ${lowest.bookmark} is based on ${lowest.base}, not the trunk; run \`jj gh submit\` first`,
       });
     }
-    return pullRequest.value;
+    return { lowest: lowest?.number ?? pullRequest.value.number, pullRequest: pullRequest.value };
   });
 
-const mergeOnGitHub = ({ base, number }: PullRequest, trunk: string) =>
+const mergeOnGitHub = (
+  { base, number }: PullRequest,
+  { lowest, trunk }: { readonly lowest: PullRequestNumber; readonly trunk: string },
+) =>
   Effect.gen(function* () {
     const github = yield* GitHub;
     const stack = yield* github.stackOf(number);
@@ -100,6 +103,11 @@ const mergeOnGitHub = ({ base, number }: PullRequest, trunk: string) =>
     if (base !== trunk) {
       return yield* NotMergeable.make({
         message: `#${number} isn't in a GitHub stack and its base is ${base}, not the trunk; run \`jj gh submit\` to register the stack, or merge the changes below it first`,
+      });
+    }
+    if (lowest !== number) {
+      return yield* NotMergeable.make({
+        message: `#${number} isn't in a GitHub stack, and #${lowest} below it is open; run \`jj gh submit\` to register the stack, or merge the changes below it first`,
       });
     }
     yield* Console.error(`merging ${numbered([number])}`);
@@ -179,7 +187,7 @@ export const merge = (
       });
     }
     const github = yield* GitHub;
-    const [pullRequest, immutable, unopened] = yield* Effect.all(
+    const [{ lowest, pullRequest }, immutable, unopened] = yield* Effect.all(
       [
         pullRequestToMerge(changes, trunk),
         // Where any merged change is immutable, the bottom one is.
@@ -198,7 +206,7 @@ export const merge = (
       { concurrency: "unbounded" },
     );
 
-    if ((yield* mergeOnGitHub(pullRequest, trunk)) === "enqueued") {
+    if ((yield* mergeOnGitHub(pullRequest, { lowest, trunk })) === "enqueued") {
       yield* Console.error(
         `queued to merge; once it has, ${SYNC_HINT}${cancelPrRuns ? ", and cancel the workflow runs yourself" : ""}`,
       );
