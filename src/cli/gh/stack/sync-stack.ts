@@ -14,6 +14,7 @@ import {
   downstackRevset,
   lines,
   logLines,
+  SCRATCH,
   stackRevset,
 } from "./changes";
 import { type BookmarkBeforeFetch, bookmarksBeforeFetch, pushedOf } from "./combine";
@@ -134,6 +135,8 @@ export const reconcileStack = (
       stacks: `::(${anyOf([
         ...EffectArray.map(bookmarks, (name) => bookmarkRevset(name)),
         ...EffectArray.map(unnamed, (change) => changeRevset(change)),
+        // The working copy that a fetch starts on the old trunk, where it abandoned the whole stack.
+        `@ & ${SCRATCH} & children(::trunk())`,
       ])})`,
     });
   });

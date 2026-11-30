@@ -58,7 +58,7 @@ Run `jj gh sync` often, since conflicts grow as a stack lags `main`. It pushes n
 
 ## Merging
 
-Merge with `jj gh merge`, ❌ not `gh pr merge` or GitHub's merge button. That's because `jj gh merge` checks that the changes are pushed and based on the trunk, then syncs the checkout. Run `submit` before it, and again after it to update the rest of the stack.
+Merge with `jj gh merge`, ❌ not `gh pr merge` or GitHub's merge button. That's because `jj gh merge` checks that the changes are pushed and based on the trunk, then syncs the merged stack. Run `submit` before it, and again after it to update the rest of the stack.
 
 Merge separate stacks one at a time, and run `jj gh submit` on the next stack before merging it.
 

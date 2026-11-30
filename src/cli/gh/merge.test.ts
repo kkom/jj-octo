@@ -6,11 +6,13 @@ import { moveTrunkOnGitHub, squashMergeOnGitHub } from "../../testing/branch-cha
 import {
   fakeGitHub,
   gitHubCalls,
+  setUpGitHub,
   setUpPullRequestsAB,
   setUpPullRequestsABC,
 } from "../../testing/fake-github";
 import { layer } from "../../testing/it-effect";
 import { merging } from "../../testing/merge";
+import { openPullRequestsAB } from "../../testing/pull-requests";
 import { pushedStack, ScratchRepository } from "../../testing/scratch-repository";
 import { addWorkspace } from "../../testing/workspace";
 import { NotMergeable } from "./merge";
@@ -163,6 +165,25 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
       }).toStrictEqual({ b: pushed["b"], calls: ["merge #1"], log: ["b [b]"] });
     }));
 
+  // The fetch abandons the merged working copy, and starts a new one on the old trunk.
+  it("starts the working copy on the trunk, where it merged and GitHub deleted its branch", () =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      yield* repository.jj("edit", "b");
+      yield* setUpPullRequestsAB({
+        onMerge: () =>
+          Effect.gen(function* () {
+            yield* squashMergeOnGitHub("a", { above: ["b"] });
+            yield* squashMergeOnGitHub("b");
+          }),
+      });
+      yield* merging("@");
+      expect({
+        log: yield* repository.log,
+        parent: yield* repository.commitOf("@-"),
+      }).toStrictEqual({ log: [], parent: yield* repository.commitOf("main@origin") });
+    }));
+
   it("merges from the change below an empty working copy by default", () =>
     Effect.gen(function* () {
       const repository = yield* ScratchRepository;
@@ -189,6 +210,21 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
         failure: NotMergeable.make({
           message:
             "#2 isn't in a GitHub stack and its base is a, not the trunk; run `jj gh submit` to register the stack, or merge the changes below it first",
+        }),
+      });
+    }));
+
+  it("merges nothing outside a GitHub stack while a pull request below is open", () =>
+    Effect.gen(function* () {
+      yield* setUpGitHub({
+        open: { ...openPullRequestsAB, b: { ...openPullRequestsAB.b, base: "main" } },
+      });
+      const failure = yield* Effect.flip(merging("b"));
+      expect({ calls: yield* gitHubCalls, failure }).toStrictEqual({
+        calls: [],
+        failure: NotMergeable.make({
+          message:
+            "#2 isn't in a GitHub stack, and #1 below it is open; run `jj gh submit` to register the stack, or merge the changes below it first",
         }),
       });
     }));
