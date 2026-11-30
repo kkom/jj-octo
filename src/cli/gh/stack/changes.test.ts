@@ -1,11 +1,18 @@
-import { expect } from "bun:test";
+import { describe, expect } from "bun:test";
 
 import { Array as EffectArray, Effect } from "effect";
 
 import { conflictWithTrunk } from "../../../testing/conflicts";
 import { layer } from "../../../testing/it-effect";
 import { ScratchRepository, scratchRepository } from "../../../testing/scratch-repository";
-import { NotAStack, stackChanges, withoutConflicts } from "./changes";
+import { stackChanges, withoutConflicts } from "./chain";
+import { NotAStack } from "./changes";
+
+const failsWith = (revision: string, message: string) =>
+  Effect.gen(function* () {
+    const failure = yield* Effect.flip(stackChanges(revision));
+    expect(failure).toStrictEqual(NotAStack.make({ message }));
+  });
 
 layer(scratchRepository)("stackChanges", (it) => {
   it("lists the bookmarks bottom to top", () =>
@@ -107,4 +114,55 @@ layer(scratchRepository)("stackChanges", (it) => {
         }),
       );
     }));
+
+  describe("on no stack", () => {
+    it("says the revision is already in the trunk", () =>
+      failsWith("main", "`main` is already in the trunk"));
+
+    it("names the untracked remote bookmarks that make it immutable", () =>
+      Effect.gen(function* () {
+        const repository = yield* ScratchRepository;
+        yield* repository.stack("a", "b");
+        yield* repository.jj("git", "push", "--bookmark", "b");
+        yield* repository.jj("bookmark", "untrack", "b@origin");
+        yield* repository.jj("bookmark", "delete", "b");
+        yield* failsWith(
+          "a",
+          "`a` is immutable, since untracked remote bookmarks are on it or above it: b@origin; run `jj bookmark track b@origin`",
+        );
+      }));
+
+    it("says `immutable_heads()` makes it immutable otherwise, as through a tag", () =>
+      Effect.gen(function* () {
+        const repository = yield* ScratchRepository;
+        yield* repository.stack("a", "b");
+        yield* repository.jj("tag", "set", "t", "-r", "b");
+        yield* failsWith(
+          "a",
+          "`a` is immutable: `immutable_heads()`, such as a tag, holds it or a change above it",
+        );
+      }));
+
+    it("names the bottom change that isn't based on the trunk, and the rebase that fixes it", () =>
+      Effect.gen(function* () {
+        const repository = yield* ScratchRepository;
+        yield* repository.stack("a", "b");
+        yield* repository.jj("tag", "set", "t", "-r", "a");
+        const bottom = yield* repository.shortIdOf("b");
+        yield* failsWith(
+          "b",
+          `\`b\`'s stack isn't based on the trunk; run \`jj rebase -s ${bottom} -d 'trunk()'\``,
+        );
+      }));
+
+    it("says the revision is the empty working copy on the trunk", () =>
+      Effect.gen(function* () {
+        const repository = yield* ScratchRepository;
+        yield* repository.jj("new", "main");
+        yield* failsWith(
+          "@",
+          "`@` is the empty working copy on the trunk; name a change of a stack with `-r`",
+        );
+      }));
+  });
 });

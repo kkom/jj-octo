@@ -9,6 +9,8 @@ A [jj](https://github.com/jj-vcs/jj) subcommand for GitHub that supports stacked
 
 `jj gh --help` documents every command, setting and environment variable. `jj gh <command> --help` documents a command's flags.
 
+Only `jj gh submit` pushes and opens pull requests. `jj gh merge` merges on GitHub, then rebases the rest of the stack locally. `jj gh sync` rebases the stacks onto the fetched trunk.
+
 ## Install
 
 Each [GitHub release](https://github.com/kkom/jj-octo/releases) has a standalone `jj-octo` for macOS on Apple silicon and Linux on x64 and arm64. Or run the [npm package](https://www.npmjs.com/package/jj-octo) with [Bun](https://bun.sh). Both need `jj` 0.41.0 or later on `PATH`.
@@ -56,4 +58,4 @@ bun run fix      # regenerated GraphQL types, then format and lint fixes
 
 To release, run `bun run release:patch`, `release:minor` or `release:major` in a pull request. Once it merges, the `jj-octo` workflow publishes the version to npm and as a GitHub release.
 
-A release must raise the version above its base branch's, to one npm doesn't have. The workflow publishes only the version in the push's last commit. So `CI` fails on every pull request above an unmerged release, and since `main` requires `CI`, they can't merge in one push. In a stack, run `jj gh merge -r` on the release change, then merge the rest.
+A release must raise the version above its base branch's, to one npm doesn't have. The workflow publishes only the version in the push's last commit. So `CI` fails on every pull request above an unmerged release, and since `main` requires `CI`, they can't merge in one push. In a stack, run `jj gh merge -r` on the release change, then `jj gh submit` and merge the rest.

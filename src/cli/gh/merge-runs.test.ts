@@ -40,7 +40,7 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
   it("with --cancel-pr-runs, cancels the merged pull requests' unfinished runs, and not the trunk's push run", () =>
     Effect.gen(function* () {
       yield* mergedWithRuns();
-      yield* merge("b", { allWorkspaces: false, cancelPrRuns: true });
+      yield* merge("b", { cancelPrRuns: true });
       const calls = yield* gitHubCalls;
       expect(calls).toStrictEqual(["merge the stack up to #2", "cancel run 11", "cancel run 21"]);
     }));
@@ -48,7 +48,7 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
   it("still cancels the other runs where one cancel fails, then fails", () =>
     Effect.gen(function* () {
       yield* mergedWithRuns(true);
-      const failure = yield* Effect.flip(merge("b", { allWorkspaces: false, cancelPrRuns: true }));
+      const failure = yield* Effect.flip(merge("b", { cancelPrRuns: true }));
       expect({ calls: yield* gitHubCalls, failure }).toStrictEqual({
         calls: ["merge the stack up to #2", "cancel run 21"],
         failure: GitHubFailed.make({

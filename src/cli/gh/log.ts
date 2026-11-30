@@ -7,13 +7,8 @@ import type { PullRequest } from "../../clients/github/types";
 import type { Jj, JjFailed } from "../../clients/jj";
 import { asUserError, provideGitHubFromOrigin, revisionFlag, table, withHelp } from "../command";
 import { bookmarkTargets } from "./stack/bookmark-targets";
-import {
-  CONFLICTED,
-  type NotAStack,
-  type Pushed,
-  pushedState,
-  stackChanges,
-} from "./stack/changes";
+import { stackChanges } from "./stack/chain";
+import { CONFLICTED, type NotAStack, type Pushed, pushedState } from "./stack/changes";
 
 interface LogEntry {
   readonly bookmark: string;

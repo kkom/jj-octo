@@ -19,7 +19,8 @@ import {
 import type { Jj, JjFailed } from "../../clients/jj";
 import { asUserError, provideGitHubFromOrigin, revisionFlag, table, withHelp } from "../command";
 import { checkReport } from "./check-report";
-import { CONFLICTED, type NotAStack, stackChanges } from "./stack/changes";
+import { stackChanges } from "./stack/chain";
+import { CONFLICTED, type NotAStack } from "./stack/changes";
 
 const openOf = (pullRequests: readonly ListedPullRequest[]): Option.Option<ListedPullRequest> =>
   EffectArray.findFirst(pullRequests, ({ state }) => isOpen(state));

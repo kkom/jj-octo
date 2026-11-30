@@ -67,7 +67,7 @@ export const jjGhCommand = Command.make("jj gh").pipe(
   withHelp(
     "Commands for publishing jj changes as GitHub pull requests",
     "A stack is a chain of changes. Each change becomes a pull request on its bookmark's branch, based on the branch of the change below, so it shows only that change's diff. A single change gets an ordinary pull request, outside any GitHub stack.",
-    "A change's stack is every change connected to it through mutable changes, except an empty, undescribed working copy. It must be a chain: no merges, and one bookmark per change. `submit`, `publish` and `merge` act on a change and those below it, which must have no conflicts. An empty working copy means the change below it.",
+    "A change's stack is every change connected to it through mutable changes, except an empty, undescribed working copy. It must be a chain: no merges, and one bookmark per change. `submit`, `publish` and `merge` act on a change and those below it, which must have no conflicts. `merge` also takes immutable changes with bookmarks. An empty working copy means the change below it.",
     `jj-octo acts on \`origin\`'s repository through GitHub's REST API, since a Claude Code cloud session's GitHub proxy rejects GraphQL. Only marking a draft ready uses GraphQL (see \`jj gh publish --help\`). In an Anthropic-hosted session, the default settings work. On a self-hosted runner sending git through the Anthropic git proxy, set \`${GITHUB_AUTH.key}\` to \`git-proxy\`.`,
   ),
   withSections(settingsSection, environmentSection),

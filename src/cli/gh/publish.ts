@@ -7,7 +7,8 @@ import type { GitHubFailed } from "../../clients/github/failure";
 import type { Jj, JjFailed } from "../../clients/jj";
 import { asUserError, provideGitHubFromOrigin, revisionFlag, withHelp } from "../command";
 import { bookmarkTargets } from "./stack/bookmark-targets";
-import { downstackChanges, type NotAStack, pushedState, withoutConflicts } from "./stack/changes";
+import { downstackChanges, withoutConflicts } from "./stack/chain";
+import { type NotAStack, pushedState } from "./stack/changes";
 
 export class NotPublishable extends Schema.TaggedError<
   NotPublishable,

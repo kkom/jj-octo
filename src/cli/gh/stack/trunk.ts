@@ -4,13 +4,8 @@ import { GitHub } from "../../../clients/github/client";
 import type { GitHubFailed } from "../../../clients/github/failure";
 import type { Jj, JjFailed } from "../../../clients/jj";
 import { formatJson } from "../../../json";
-import {
-  commitsAt,
-  downstackChanges,
-  type NotAStack,
-  type StackChange,
-  withoutConflicts,
-} from "./changes";
+import { withoutConflicts } from "./chain";
+import { commitsAt, type NotAStack, type StackChange } from "./changes";
 
 export class TrunkMismatch extends Schema.TaggedError<
   TrunkMismatch,
@@ -50,23 +45,20 @@ export const checkedTrunk: Effect.Effect<
 });
 
 /**
- * `checkedTrunk`, and the revision's change and the ones below it in its stack, none with
- * conflicts. The two run concurrently. Where both fail, it fails as `checkedTrunk` does.
+ * `checkedTrunk`, and the changes `downstack` reads, none with conflicts. The two run concurrently.
+ * Where both fail, it fails as `checkedTrunk` does.
  */
 export const trunkAndDownstack = (
-  revision: string,
+  downstack: Effect.Effect<readonly StackChange[], JjFailed | NotAStack, Jj>,
 ): Effect.Effect<
   { readonly downstack: readonly StackChange[]; readonly trunk: string },
   GitHubFailed | JjFailed | NotAStack | TrunkMismatch,
   GitHub | Jj
 > =>
   Effect.gen(function* () {
-    const [trunk, downstack] = yield* Effect.all(
-      [
-        checkedTrunk,
-        Effect.result(downstackChanges(revision).pipe(Effect.flatMap(withoutConflicts))),
-      ],
+    const [trunk, read] = yield* Effect.all(
+      [checkedTrunk, Effect.result(downstack.pipe(Effect.flatMap(withoutConflicts)))],
       { concurrency: "unbounded" },
     );
-    return { downstack: yield* Effect.fromResult(downstack), trunk };
+    return { downstack: yield* Effect.fromResult(read), trunk };
   });

@@ -1,4 +1,4 @@
-import { describe, expect } from "bun:test";
+import { expect } from "bun:test";
 
 import { Effect, Layer, Ref } from "effect";
 
@@ -13,32 +13,11 @@ import { layer } from "../../testing/it-effect";
 import { merging } from "../../testing/merge";
 import { pushedStack, ScratchRepository } from "../../testing/scratch-repository";
 import { addWorkspace } from "../../testing/workspace";
-import { merge, NotMergeable } from "./merge";
+import { NotMergeable } from "./merge";
 import { NotAStack } from "./stack/changes";
 
-// `c`, on the trunk `a` and `b` started from, with the other workspace's working copy on it.
-// `rebasedB` reads the commit of `b` as GitHub rebased it in the merge of `a`.
-const withOtherStack = Effect.gen(function* () {
-  const repository = yield* ScratchRepository;
-  yield* repository.jj("new", "main", "-m", "c");
-  yield* repository.jj("bookmark", "create", "c", "-r", "@");
-  yield* repository.jj("git", "push", "--bookmark", "c");
-  yield* addWorkspace("c");
-  yield* repository.jj("new", "b");
-  const rebasedB = yield* Ref.make("");
-  yield* setUpPullRequestsAB({
-    onMerge: () =>
-      Effect.gen(function* () {
-        yield* squashMergeOnGitHub("a", { above: ["b"] });
-        const branches = yield* repository.branches;
-        yield* Ref.set(rebasedB, branches["b"] ?? "");
-      }),
-  });
-  return { rebasedB: Ref.get(rebasedB) };
-});
-
 layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
-  it("merges a stacked pull request through its stack, then syncs and republishes the rest", () =>
+  it("merges a stacked pull request through its stack, then syncs the rest", () =>
     Effect.gen(function* () {
       const repository = yield* ScratchRepository;
       yield* setUpPullRequestsAB({
@@ -57,7 +36,7 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
       });
     }));
 
-  it("syncs the stack it merged, where another workspace's working copy is on it", () =>
+  it("syncs the stack it merged, where another workspace's working copy is on it, and no other", () =>
     Effect.gen(function* () {
       const repository = yield* ScratchRepository;
       yield* addWorkspace("b");
@@ -72,8 +51,8 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
         workingCopy: yield* repository.files("@"),
       }).toStrictEqual({
         b: ["a.txt", "b.txt", "base.txt"],
-        log: ["b [b]", "c []"],
-        workingCopy: ["a.txt", "base.txt"],
+        log: ["c []", "b [b]"],
+        workingCopy: ["base.txt"],
       });
     }));
 
@@ -100,27 +79,30 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
       });
     }));
 
-  describe("where another workspace's working copy is on a separate stack", () => {
-    it("leaves that stack where it was, and takes the rest of the merged stack from GitHub", () =>
-      Effect.gen(function* () {
-        const repository = yield* ScratchRepository;
-        const { rebasedB } = yield* withOtherStack;
-        yield* merging("a");
-        expect({
-          b: yield* repository.commitOf("b"),
-          c: yield* repository.files("c"),
-        }).toStrictEqual({ b: yield* rebasedB, c: ["base.txt"] });
-      }));
-
-    it("syncs that stack too with `allWorkspaces`", () =>
-      Effect.gen(function* () {
-        const repository = yield* ScratchRepository;
-        yield* withOtherStack;
-        yield* merge("a", { allWorkspaces: true, cancelPrRuns: false });
-        const files = yield* repository.files("c");
-        expect(files).toStrictEqual(["a.txt", "base.txt"]);
-      }));
-  });
+  // `c` is on the trunk `a` and `b` started from, with the other workspace's working copy on it.
+  it("leaves another workspace's separate stack, and takes the rest of the merged stack from GitHub", () =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      yield* repository.jj("new", "main", "-m", "c");
+      yield* repository.jj("bookmark", "create", "c", "-r", "@");
+      yield* repository.jj("git", "push", "--bookmark", "c");
+      yield* addWorkspace("c");
+      yield* repository.jj("new", "b");
+      const rebasedB = yield* Ref.make("");
+      yield* setUpPullRequestsAB({
+        onMerge: () =>
+          Effect.gen(function* () {
+            yield* squashMergeOnGitHub("a", { above: ["b"] });
+            const branches = yield* repository.branches;
+            yield* Ref.set(rebasedB, branches["b"] ?? "");
+          }),
+      });
+      yield* merging("a");
+      expect({
+        b: yield* repository.commitOf("b"),
+        c: yield* repository.files("c"),
+      }).toStrictEqual({ b: yield* Ref.get(rebasedB), c: ["base.txt"] });
+    }));
 
   // The stack merges as one commit, on a trunk that moved since the push, with an unpushed change
   // above it. Rebased onto the trunk, `a` would conflict with `b`'s edit.
@@ -164,19 +146,21 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
       });
     }));
 
-  // GitHub doesn't move the pull requests based on a merged branch it keeps, so the republish does.
-  it("moves the next pull request onto the trunk, where GitHub keeps the merged branch", () =>
+  it("pushes nothing and leaves the next pull request's base, where GitHub keeps the merged branch", () =>
     Effect.gen(function* () {
       const repository = yield* ScratchRepository;
+      const pushed = yield* repository.branches;
       yield* setUpPullRequestsAB({
         onMerge: () => squashMergeOnGitHub("a", { deleted: false }),
         stacks: [],
       });
       yield* merging("a");
-      expect({ calls: yield* gitHubCalls, log: yield* repository.log }).toStrictEqual({
-        calls: ["merge #1", "base #2 → main"],
-        log: ["b [b]"],
-      });
+      const branches = yield* repository.branches;
+      expect({
+        b: branches["b"],
+        calls: yield* gitHubCalls,
+        log: yield* repository.log,
+      }).toStrictEqual({ b: pushed["b"], calls: ["merge #1"], log: ["b [b]"] });
     }));
 
   it("merges from the change below an empty working copy by default", () =>

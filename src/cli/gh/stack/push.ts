@@ -9,15 +9,14 @@ import { PrDescriptions } from "../../../clients/pr-descriptions";
 import { IGNORE_CLAUDE_CODE_FOOTER, readSetting } from "../../../settings";
 import { closeAbandoned } from "./abandoned";
 import { type BookmarkTargets, bookmarkTargets } from "./bookmark-targets";
+import { downstackChanges, withoutConflicts } from "./chain";
 import {
   anyOf,
   bookmarkRevset,
   bookmarksAt,
-  downstackChanges,
   exactPattern,
   type NotAStack,
   type StackChange,
-  withoutConflicts,
 } from "./changes";
 import {
   type DescriptionConflict,
@@ -228,7 +227,7 @@ export const submit = (
 ): Effect.Effect<void, SubmitFailed, Git | GitHub | Jj | PrDescriptions> =>
   Effect.gen(function* () {
     // Read first, so a non-stack fails before the sync rewrites anything.
-    const { downstack, trunk } = yield* trunkAndDownstack(revision);
+    const { downstack, trunk } = yield* trunkAndDownstack(downstackChanges(revision));
     const targets = yield* bookmarkTargets;
     // `syncStack` changes nothing where it returns false, so `targets` stays current.
     if (!(yield* syncStack(revision, trunk, targets))) {

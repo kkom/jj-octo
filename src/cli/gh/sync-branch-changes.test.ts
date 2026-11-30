@@ -13,7 +13,8 @@ import { fakeGitHub } from "../../testing/fake-github";
 import { layer } from "../../testing/it-effect";
 import { pushedStack, ScratchRepository } from "../../testing/scratch-repository";
 import { editLocally, syncing } from "../../testing/sync";
-import { NotAStack, stackChanges } from "./stack/changes";
+import { stackChanges } from "./stack/chain";
+import { NotAStack } from "./stack/changes";
 import { NotCombined } from "./stack/reconcile";
 
 // Rebases `a` onto a moved trunk on GitHub, and `b` onto the new `a`, with `b` edited locally.
