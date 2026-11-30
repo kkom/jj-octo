@@ -22,13 +22,15 @@ const checkRun = ({
   id,
   name,
   status = "completed",
+  suite = 1,
 }: {
   readonly app?: number;
   readonly conclusion?: string | null;
   readonly id: number;
   readonly name: string;
   readonly status?: string;
-}) => ({ app: { id: app }, conclusion, id, name, status });
+  readonly suite?: number;
+}) => ({ app: { id: app }, check_suite: { id: suite }, conclusion, id, name, status });
 
 // A GitHub whose listings of commit `abc` hold the check runs and statuses, each on one page.
 const listing =
@@ -87,6 +89,25 @@ layer(gitHubThroughProxy)("latestChecks", (it) => {
           { ...check("CI", "failure", "failed"), app: Option.some(OTHER_APP) },
           { ...check("CI", "success", "passed"), app: Option.none() },
         ],
+      });
+    }));
+
+  // `submit` opens a draft, whose run skips CI, and `publish` starts a second run. GitHub can give
+  // the draft run's job the higher id.
+  it("counts the run of the newest check suite, whatever the runs' ids", () =>
+    Effect.gen(function* () {
+      const checks = yield* readLatestChecks(
+        listing(
+          [
+            checkRun({ conclusion: "skipped", id: 50, name: "CI", suite: 7 }),
+            checkRun({ conclusion: "success", id: 40, name: "CI", suite: 8 }),
+          ],
+          [],
+        ),
+      );
+      expect(checks).toStrictEqual({
+        requests: [`GET api.github.com${checkRunsPath(1)}`, `GET api.github.com${statusPath(1)}`],
+        result: [check("CI", "success", "passed")],
       });
     }));
 

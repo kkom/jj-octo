@@ -89,6 +89,7 @@ export const WorkflowRuns = responseOf<"actions/list-workflow-runs-for-repo">()(
 // A check run's id is an int64 too.
 const CheckRun = Schema.Struct({
   app: Schema.NullOr(Schema.Struct({ id: Schema.Finite })),
+  check_suite: Schema.NullOr(Schema.Struct({ id: Schema.Union([Schema.Finite, Schema.BigInt]) })),
   conclusion: Schema.NullOr(Schema.String),
   id: Schema.Union([Schema.Finite, Schema.BigInt]),
   name: Schema.String,

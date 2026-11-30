@@ -48,17 +48,25 @@ const checkRunState = ({ conclusion, status }: CheckRun): CheckState => {
   return CONCLUSION_STATES[conclusion ?? ""] ?? "failed";
 };
 
+// Each workflow run has its own check suite, numbered in the order the runs were created. Within
+// one, a re-run of a job gets a higher id. Across suites, ids don't follow that order: a draft's
+// skipped run can get a higher id than the run created once the pull request was ready.
+const isNewer = (run: CheckRun, than: CheckRun): boolean => {
+  const suite = BigInt(run.check_suite?.id ?? 0);
+  const thanSuite = BigInt(than.check_suite?.id ?? 0);
+  return suite === thanSuite ? BigInt(run.id) > BigInt(than.id) : suite > thanSuite;
+};
+
 /**
- * A commit keeps every run of a check, such as a cancelled run and its re-run. GitHub gives each
- * new run a higher id, started or not. Same-named jobs in two workflows are one check, as GitHub
- * matches required checks by name.
+ * A commit keeps every run of a check, such as a cancelled run and its re-run. Same-named jobs in
+ * two workflows are one check, as GitHub matches required checks by name.
  */
 const newestRuns = (runs: readonly CheckRun[]): readonly CheckRun[] => {
   const newest = new Map<string, CheckRun>();
   for (const run of runs) {
     const key = formatJson([run.app?.id ?? null, run.name]);
     const kept = newest.get(key);
-    if (kept === undefined || BigInt(run.id) > BigInt(kept.id)) {
+    if (kept === undefined || isNewer(run, kept)) {
       newest.set(key, run);
     }
   }
