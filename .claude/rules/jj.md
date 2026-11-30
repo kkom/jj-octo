@@ -38,7 +38,7 @@ Each pull request is one change, amended in place for as long as it lives. A sta
 | `jj gh checks` | Shows the state of each pull request's required checks. Read CI's result here, not from GitHub's check run list |
 | `jj gh submit` | Pushes the stack up to the working copy and opens or updates its pull requests as one GitHub stack |
 | `jj gh publish -r <change>` | Marks the drafts up to that change ready for review |
-| `jj gh merge -r <change>` | Merges the pull requests up to that change, then syncs and republishes the rest. `--cancel-pr-runs` cancels their runs, and `--all-workspaces` works as for `sync` |
+| `jj gh merge -r <change>` | Merges the pull requests up to that change, then rebases the rest of its stack locally. Pushes nothing. `--cancel-pr-runs` cancels their runs |
 | `jj gh sync` | Rebases the stacks onto the fetched trunk and drops what merged. Skips the stacks that only other workspaces' working copies are on, unless you pass `--all-workspaces` |
 | `jj gh dissolve <stack>` | Dissolves a GitHub stack, leaving its pull requests open. Where `submit` fails because the pull requests are in several stacks, it names the commands to run: check what each stack holds first |
 
@@ -58,7 +58,7 @@ Run `jj gh sync` often, since conflicts grow as a stack lags `main`. It pushes n
 
 ## Merging
 
-Merge with `jj gh merge`, ❌ not `gh pr merge` or GitHub's merge button. That's because only `jj gh merge` syncs the checkout and republishes the rest of the stack. Run `submit` first, since `merge` fails on edits that aren't pushed.
+Merge with `jj gh merge`, ❌ not `gh pr merge` or GitHub's merge button. That's because `jj gh merge` checks that the changes are pushed and based on the trunk, then syncs the checkout. Run `submit` before it, and again after it to update the rest of the stack.
 
 Merge separate stacks one at a time, and run `jj gh submit` on the next stack before merging it.
 

@@ -19,14 +19,16 @@ import {
 import { type BookmarkBeforeFetch, bookmarksBeforeFetch, pushedOf } from "./combine";
 import {
   fetchBranches,
+  type MergedChange,
   mergedHeadsOf,
   mergedIn,
   type NotCombined,
   notMerged,
   reconcile,
 } from "./reconcile";
+import { stacksOtherThan } from "./skipped-stacks";
 
-// Syncs one stack for `submit`, where GitHub merged or changed any of it.
+// Syncs one stack, for `submit` where GitHub merged or changed any of it, and for `merge`.
 
 export class BranchesDeleted extends Schema.TaggedError<
   BranchesDeleted,
@@ -84,6 +86,59 @@ const changedOnGitHub = (bookmarks: readonly BookmarkBeforeFetch[]) =>
   });
 
 /**
+ * Fetches the trunk and the stack's branches, abandons the merged changes, and rebases the rest of
+ * the revision's stack onto the trunk. Leaves other stacks.
+ */
+export const reconcileStack = (
+  revision: string,
+  {
+    before,
+    merged,
+    trunk,
+  }: {
+    readonly before: readonly BookmarkBeforeFetch[];
+    readonly merged: readonly MergedChange[];
+    /** From `checkedTrunk`. */
+    readonly trunk: string;
+  },
+): Effect.Effect<void, JjFailed | NotCombined, Jj | PrDescriptions> =>
+  Effect.gen(function* () {
+    // The whole stack is rebased, so changes above the revision keep their place.
+    const whole = stackRevset(revision);
+    // With the working copies on top, which follow the stack even where all of it merged. The
+    // callers' reads of `before` snapshotted the working copy.
+    const output = yield* logLines(
+      `(${whole}) | (working_copies() & children(${whole}))`,
+      String.raw`change_id ++ "\t" ++ self.contained_in(${formatJson(whole)}) ++ "\t" ++ local_bookmarks.map(|b| b.name()).join(" ") ++ "\n"`,
+      { ignoreWorkingCopy: true },
+    );
+    const skipped = yield* stacksOtherThan(revision);
+    const logged = EffectArray.map(output, (line) => {
+      const [change, inStack, names = ""] = EffectString.split(line, "\t");
+      return {
+        change,
+        inStack: inStack === "true",
+        names: names === "" ? [] : EffectString.split(names, " "),
+      };
+    });
+    const bookmarks = EffectArray.flatMap(logged, ({ inStack, names }) => (inStack ? names : []));
+    const unnamed = EffectArray.flatMap(logged, ({ change, names }) =>
+      names.length === 0 ? [change] : [],
+    );
+    yield* reconcile({
+      before,
+      bookmarks,
+      fetch: fetchBranches([trunk, ...EffectArray.map(pushedOf(before), ({ name }) => name)]),
+      merged,
+      skipped,
+      stacks: `::(${anyOf([
+        ...EffectArray.map(bookmarks, (name) => bookmarkRevset(name)),
+        ...EffectArray.map(unnamed, (change) => changeRevset(change)),
+      ])})`,
+    });
+  });
+
+/**
  * Fetches only the trunk and the branches of the revision and the changes below it, leaving other
  * stacks. Returns whether it synced, and changes nothing where it didn't.
  */
@@ -133,35 +188,6 @@ export const syncStack = (
       return false;
     }
     yield* Console.error(`on GitHub, ${EffectArray.join(found, ", ")}; syncing the stack first`);
-    // The whole stack is rebased, so changes above the revision keep their place.
-    const whole = stackRevset(revision);
-    // With the working copy on top, which follows the stack even where all of it merged.
-    const output = yield* logLines(
-      `(${whole}) | (@ & children(${whole}))`,
-      String.raw`change_id ++ "\t" ++ self.contained_in(${formatJson(whole)}) ++ "\t" ++ local_bookmarks.map(|b| b.name()).join(" ") ++ "\n"`,
-    );
-    const logged = EffectArray.map(output, (line) => {
-      const [change, inStack, names = ""] = EffectString.split(line, "\t");
-      return {
-        change,
-        inStack: inStack === "true",
-        names: names === "" ? [] : EffectString.split(names, " "),
-      };
-    });
-    const bookmarks = EffectArray.flatMap(logged, ({ inStack, names }) => (inStack ? names : []));
-    const unnamed = EffectArray.flatMap(logged, ({ change, names }) =>
-      names.length === 0 ? [change] : [],
-    );
-    yield* reconcile({
-      before,
-      bookmarks,
-      fetch: fetchBranches([trunk, ...EffectArray.map(pushedOf(before), ({ name }) => name)]),
-      merged,
-      skipped: "none()",
-      stacks: `::(${anyOf([
-        ...EffectArray.map(bookmarks, (name) => bookmarkRevset(name)),
-        ...EffectArray.map(unnamed, (change) => changeRevset(change)),
-      ])})`,
-    });
+    yield* reconcileStack(revision, { before, merged, trunk });
     return true;
   });

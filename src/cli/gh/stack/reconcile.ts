@@ -206,6 +206,12 @@ export const reconcile = ({
     // Forgetting the merged bookmarks and abandoning their changes leaves the other bookmarks'
     // `origin` targets as the fetch left them, so `forget` and `combine` share this read.
     const fetched = yield* bookmarkTargets;
+    // GitHub's copies of merged branches it kept, which the rebase empties and drops. A kept branch
+    // can name a merged change's commit, hidden once abandoned, which jj still resolves.
+    const mergedBranches = EffectArray.flatMap(merged, ({ bookmark }) => {
+      const origin = fetched.get(bookmark)?.origin;
+      return origin === undefined ? [] : [origin];
+    });
     // After the fetch, so it can't bring back as a bookmark a branch GitHub hasn't deleted yet.
     yield* forget(
       EffectArray.filter(
@@ -221,7 +227,7 @@ export const reconcile = ({
       }
     }
     yield* rebaseOntoTrunk(
-      `((${STACK_ROOTS_NOT_ON_TRUNK}) & (${stacks})) ~ (${skipped})`,
+      `((${STACK_ROOTS_NOT_ON_TRUNK}) & ((${stacks}) | (::(${anyOf(mergedBranches)}) & ::visible_heads()))) ~ (${skipped})`,
       required,
     );
     const onStacks = new Set(bookmarks);

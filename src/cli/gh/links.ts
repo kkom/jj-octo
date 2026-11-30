@@ -20,7 +20,8 @@ import type { ListedPullRequest, PullRequestState, StackLink } from "../../clien
 import { type Jj, JjFailed } from "../../clients/jj";
 import { asUserError, provideGitHubFromOrigin, revisionFlag, withHelp } from "../command";
 import { bookmarkTargets } from "./stack/bookmark-targets";
-import { anyOf, CONFLICTED, lines, type NotAStack, readLog, stackChanges } from "./stack/changes";
+import { stackChanges } from "./stack/chain";
+import { anyOf, CONFLICTED, lines, type NotAStack, readLog } from "./stack/changes";
 
 export class NoPullRequests extends Schema.TaggedError<
   NoPullRequests,

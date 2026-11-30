@@ -1,10 +1,16 @@
 import { describe, expect } from "bun:test";
 
-import { Effect, Layer, String as EffectString } from "effect";
+import { Effect, Layer, Record as EffectRecord, String as EffectString } from "effect";
 
 import { moveTrunkOnGitHub, squashMergeOnGitHub } from "../../testing/branch-changes";
-import { fakeGitHubHolding, setUpPullRequestsAB } from "../../testing/fake-github";
+import {
+  fakeGitHubHolding,
+  gitHubCalls,
+  setUpGitHub,
+  setUpPullRequestsAB,
+} from "../../testing/fake-github";
 import { layer } from "../../testing/it-effect";
+import { openPullRequestsAB, stackOf } from "../../testing/pull-requests";
 import { pushedStack, ScratchRepository } from "../../testing/scratch-repository";
 import { editLocally, syncing } from "../../testing/sync";
 
@@ -48,6 +54,26 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHubAB))("sync", (it) => {
         files: ["a.txt", "b.txt", "base.txt", "trunk.txt"],
         parent: "base",
       });
+    }));
+
+  it("changes nothing on GitHub, where a published pull request merged and the next is based on its branch", () =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      yield* setUpGitHub({
+        open: EffectRecord.map(openPullRequestsAB, (pullRequest) => ({
+          ...pullRequest,
+          draft: false,
+        })),
+        stacks: stackOf(1, 2),
+      });
+      yield* squashMergeOnGitHub("a", { deleted: false });
+      const pushed = yield* repository.branches;
+      yield* syncing();
+      expect({
+        branches: yield* repository.branches,
+        calls: yield* gitHubCalls,
+        log: yield* repository.log,
+      }).toStrictEqual({ branches: pushed, calls: [], log: ["b [b]"] });
     }));
 
   // GitHub can delete a merged branch after the fetch, which leaves its bookmark on the trunk.

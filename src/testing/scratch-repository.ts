@@ -40,6 +40,8 @@ export class ScratchRepository extends Context.Service<
       directory: string,
     ) => Effect.Effect<Context.Context<RepositoryClients>, never, Scope.Scope>;
     readonly commitOf: (revision: string) => Effect.Effect<string>;
+    /** The revision's shortest unique change id. */
+    readonly shortIdOf: (revision: string) => Effect.Effect<string>;
     /** The `labels` of the changes with conflicts, top first. */
     readonly conflicted: Effect.Effect<string>;
     /** The revision's description, without its trailing newline. */
@@ -156,6 +158,8 @@ const open = (root: string): Effect.Effect<ScratchRepository["Service"], never, 
       ).pipe(Effect.map(lines)),
       origin,
       printed: Ref.get(printed),
+      shortIdOf: (revision) =>
+        jj("log", "--no-graph", "-r", revision, "-T", "change_id.shortest(8)"),
       stack: (...names) =>
         Effect.gen(function* () {
           yield* Effect.reduce(
