@@ -225,6 +225,9 @@
     "unicorn/no-array-method-this-argument": "off",
     // Which reads better, a fold or a loop, depends on the fold.
     "unicorn/no-array-reduce": "off",
+    // Replaced by Effect's `preferEffectArray`, which flags a native sort. This rule fails
+    // `EffectArray.sort(order)`, which returns a new array, as a native sort in place.
+    "unicorn/no-array-sort": "off",
     "unicorn/no-immediate-mutation": "off",
     "unicorn/no-null": "off",
     // Skipped holes read as well as an index, and prefer-destructuring bans the index.
