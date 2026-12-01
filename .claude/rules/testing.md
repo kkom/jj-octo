@@ -52,7 +52,7 @@ That's because one equality assertion on the whole value also fails on a field t
 - ❌ `expect(user.name).toBe("Ada")`
 - ✅ `expect(user).toStrictEqual({ id: created.id, name: "Ada", role: "admin" })`
 - ❌ `expect(failure.message).toContain("needs a bookmark")`
-- ✅ `expect(failure).toStrictEqual(NotAStack.make({ message: … }))`, which also checks the tag
+- ✅ `expect(failure).toStrictEqual(NotFound.make({ message: … }))`, which also checks the tag
 - ✅ A partial matcher, such as `toStartWith`, only in an extraordinary case your judgment highly justifies, with the reason in a comment beside it
 
 ## Write dynamic values into the expected value, or match them
@@ -63,6 +63,7 @@ That's because a matcher accepts some wrong values.
 
 - ❌ `id: expect.any(String)`, where the test already has `created.id`
 - ✅ `requestId: expect.stringMatching(UUID)`, where the code generates the id internally
+- ✅ `assert event == {"id": IsUUID, "sent_at": IsNow(tz="UTC")}`, with dirty-equals in Python
 
 ## Disable a lint ban only for a deliberate use
 
