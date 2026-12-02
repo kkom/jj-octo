@@ -20,8 +20,7 @@ import { openPullRequestsAB } from "../../../testing/pull-requests";
 import { pushedStack, ScratchRepository } from "../../../testing/scratch-repository";
 import { failureOf, submitting } from "../../../testing/submit";
 import { addWorkspace } from "../../../testing/workspace";
-import { NotAStack } from "./changes";
-import { BranchesDeleted } from "./sync-stack";
+import { BranchesDeleted, ConflictsWithTrunk } from "./sync-stack";
 
 const deletedFailure = (...branches: readonly string[]): BranchesDeleted =>
   BranchesDeleted.make({
@@ -69,8 +68,8 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHubHolding(setUpPullRequestsAB()
         const branches = yield* repository.branches;
         expect({ branch: branches["b"], failure }).toStrictEqual({
           branch: pushed,
-          failure: NotAStack.make({
-            message: `resolve the conflicts first:\n${yield* repository.labels("b")}`,
+          failure: ConflictsWithTrunk.make({
+            message: `the rebase onto the trunk gave these changes conflicts, so nothing was pushed; resolve them, then submit again:\n${yield* repository.labels("b")}`,
           }),
         });
       }));
