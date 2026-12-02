@@ -155,6 +155,28 @@ layer(scratchRepository)("stackChanges", (it) => {
         );
       }));
 
+    it("names a divergent bottom change by its commit in the rebase that fixes it", () =>
+      Effect.gen(function* () {
+        const repository = yield* ScratchRepository;
+        yield* repository.stack("a", "b");
+        yield* repository.jj("tag", "set", "t", "-r", "a");
+        const pushedB = yield* repository.commitOf("b");
+        yield* repository.jj("describe", "-r", "b", "-m", "b, elsewhere");
+        yield* repository.jj("bookmark", "set", "b", "-r", pushedB, "--allow-backwards");
+        const bottom = yield* repository.jj(
+          "log",
+          "--no-graph",
+          "-r",
+          pushedB,
+          "-T",
+          "commit_id.shortest(8)",
+        );
+        yield* failsWith(
+          "b",
+          `\`b\`'s stack isn't based on the trunk; run \`jj rebase -s ${bottom} -d 'trunk()'\``,
+        );
+      }));
+
     it("says the revision is the empty working copy on the trunk", () =>
       Effect.gen(function* () {
         const repository = yield* ScratchRepository;
