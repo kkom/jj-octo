@@ -49,17 +49,25 @@ export const whyImmutable = (
     );
   });
 
+/** The `jj rebase` command that moves the bottom changes onto the trunk, or none without any. */
+export const rebaseOntoTrunkCommand = (
+  bottoms: string,
+): Effect.Effect<Option.Option<string>, JjFailed, Jj> =>
+  Effect.map(
+    logLines(bottoms, String.raw`"-s " ++ change_id.shortest(8) ++ "\n"`, AFTER_SNAPSHOT),
+    (rebased) =>
+      rebased.length === 0
+        ? Option.none()
+        : Option.some(`jj rebase ${EffectArray.join(rebased, " ")} -d 'trunk()'`),
+  );
+
 const notOnTrunk = (revision: string, bottoms: string) =>
   Effect.gen(function* () {
-    const rebased = yield* logLines(
-      bottoms,
-      String.raw`"-s " ++ change_id.shortest(8) ++ "\n"`,
-      AFTER_SNAPSHOT,
-    );
+    const command = yield* rebaseOntoTrunkCommand(bottoms);
     return yield* notAStack(
-      rebased.length === 0
+      Option.isNone(command)
         ? `\`${revision}\` is on no stack`
-        : `\`${revision}\`'s stack isn't based on the trunk; run \`jj rebase ${EffectArray.join(rebased, " ")} -d 'trunk()'\``,
+        : `\`${revision}\`'s stack isn't based on the trunk; run \`${command.value}\``,
     );
   });
 
