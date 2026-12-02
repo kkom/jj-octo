@@ -108,12 +108,17 @@ export const reconcileStack = (
     const whole = stackRevset(revision);
     // With the working copies on top, which follow the stack even where all of it merged. The
     // callers' reads of `before` snapshotted the working copy.
-    const output = yield* logLines(
-      `(${whole}) | (working_copies() & children(${whole}))`,
-      String.raw`change_id ++ "\t" ++ self.contained_in(${formatJson(whole)}) ++ "\t" ++ local_bookmarks.map(|b| b.name()).join(" ") ++ "\n"`,
-      { ignoreWorkingCopy: true },
+    const [output, skipped] = yield* Effect.all(
+      [
+        logLines(
+          `(${whole}) | (working_copies() & children(${whole}))`,
+          String.raw`change_id ++ "\t" ++ self.contained_in(${formatJson(whole)}) ++ "\t" ++ local_bookmarks.map(|b| b.name()).join(" ") ++ "\n"`,
+          { ignoreWorkingCopy: true },
+        ),
+        stacksOtherThan(revision),
+      ],
+      { concurrency: "unbounded" },
     );
-    const skipped = yield* stacksOtherThan(revision);
     const logged = EffectArray.map(output, (line) => {
       const [change, inStack, names = ""] = EffectString.split(line, "\t");
       return {

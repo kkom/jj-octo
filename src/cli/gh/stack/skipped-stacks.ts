@@ -1,7 +1,14 @@
 import { Array as EffectArray, Effect } from "effect";
 
 import type { Jj, JjFailed } from "../../../clients/jj";
-import { anyOf, changeIdsAt, changeRevset, commitsAt, logLines } from "./changes";
+import {
+  anyOf,
+  changeIdsAt,
+  changeRevset,
+  commitsAt,
+  logLines,
+  type ReadLogOptions,
+} from "./changes";
 
 // The stacks a sync leaves in place. Each is selected by its bottom changes' change ids, which
 // follow a change that another workspace's jj command rewrites meanwhile. A copy of a divergent
@@ -17,8 +24,8 @@ export interface SkippedStacks {
 
 export const NONE_SKIPPED: SkippedStacks = { hasBranches: false, revset: "none()" };
 
-const rootsOf = (others: string, synced: string) =>
-  Effect.map(changeIdsAt(`roots(${others})`), (roots) =>
+const rootsOf = (others: string, synced: string, options?: ReadLogOptions) =>
+  Effect.map(changeIdsAt(`roots(${others})`, options), (roots) =>
     roots.length === 0
       ? "none()"
       : `((${anyOf(EffectArray.map(roots, (root) => changeRevset(root)))}):: & mutable()) ~ (${synced})`,
@@ -53,5 +60,5 @@ export const stacksOtherThan = (revision: string): Effect.Effect<string, JjFaile
       { ignoreWorkingCopy: true },
     );
     const synced = `reachable(${anyOf(logged)}, mutable())`;
-    return yield* rootsOf(`mutable() ~ ${synced}`, synced);
+    return yield* rootsOf(`mutable() ~ ${synced}`, synced, { ignoreWorkingCopy: true });
   });

@@ -51,7 +51,7 @@ export const parseDescription = (json: string): string => {
   return typeof parsed === "string" ? parsed : "";
 };
 
-interface ReadLogOptions {
+export interface ReadLogOptions {
   /** The operation to read the repository at, such as one `Jj.dryRun` returned. */
   readonly atOperation?: string;
   /** Skips the working-copy snapshot, so the read can run beside a jj command that takes one. */
@@ -94,8 +94,11 @@ export const commitsAt = (
 ): Effect.Effect<readonly string[], JjFailed, Jj> =>
   logLines(revset, String.raw`commit_id ++ "\n"`, options);
 
-export const changeIdsAt = (revset: string): Effect.Effect<readonly string[], JjFailed, Jj> =>
-  logLines(revset, String.raw`change_id ++ "\n"`);
+export const changeIdsAt = (
+  revset: string,
+  options?: ReadLogOptions,
+): Effect.Effect<readonly string[], JjFailed, Jj> =>
+  logLines(revset, String.raw`change_id ++ "\n"`, options);
 
 export const bookmarksAt = (revset: string): Effect.Effect<readonly string[], JjFailed, Jj> =>
   Effect.gen(function* () {
