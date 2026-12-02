@@ -17,6 +17,12 @@ export const submitting = ({
 } = {}): Effect.Effect<void, SubmitFailed, GitHub | RepositoryClients> =>
   submit(revision, { draft, overwriteDescriptions });
 
+/** What the submit of the revision, `@` by default, failed with. */
+export const failureOf = (
+  revision = "@",
+): Effect.Effect<SubmitFailed, void, GitHub | RepositoryClients> =>
+  Effect.flip(submitting({ revision }));
+
 /** Describes `a` of the pushed stack `a`, `b` as three paragraphs, and pushes it again. */
 export const describeAInParagraphs: Effect.Effect<void, never, ScratchRepository> =
   ScratchRepository.use((repository) =>

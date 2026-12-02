@@ -18,13 +18,10 @@ import {
 import { layer } from "../../../testing/it-effect";
 import { openPullRequestsAB } from "../../../testing/pull-requests";
 import { pushedStack, ScratchRepository } from "../../../testing/scratch-repository";
-import { submitting } from "../../../testing/submit";
+import { failureOf, submitting } from "../../../testing/submit";
 import { addWorkspace } from "../../../testing/workspace";
 import { NotAStack } from "./changes";
 import { BranchesDeleted } from "./sync-stack";
-
-// What the submit of the revision failed with.
-const failureOf = (revision = "@") => Effect.flip(submitting({ revision }));
 
 const deletedFailure = (...branches: readonly string[]): BranchesDeleted =>
   BranchesDeleted.make({
