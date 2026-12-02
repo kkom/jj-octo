@@ -27,7 +27,7 @@ import {
 import { basesFor, mustDissolve, titleAndBody } from "./plan";
 import type { NotCombined } from "./reconcile";
 import { register, type SeveralStacks, stackContaining } from "./stacks";
-import { type BranchesDeleted, syncStack } from "./sync-stack";
+import { type BranchesDeleted, type ConflictsWithTrunk, syncStack } from "./sync-stack";
 import { type TrunkMismatch, trunkAndDownstack } from "./trunk";
 
 interface PushOptions {
@@ -56,7 +56,7 @@ export type PushFailed =
   | SeveralStacks
   | TrunkMismatch;
 
-export type SubmitFailed = BranchesDeleted | NotCombined | PushFailed;
+export type SubmitFailed = BranchesDeleted | ConflictsWithTrunk | NotCombined | PushFailed;
 
 export const push = (
   stack: readonly StackChange[],
@@ -228,12 +228,7 @@ export const submit = (
   Effect.gen(function* () {
     // Read first, so a non-stack fails before the sync rewrites anything.
     const { downstack, trunk } = yield* trunkAndDownstack(downstackChanges(revision));
-    const targets = yield* bookmarkTargets;
-    // `syncStack` changes nothing where it returns false, so `targets` stays current.
-    if (!(yield* syncStack(revision, trunk, targets))) {
-      yield* push(downstack, { ...options, targets, trunk });
-      return;
-    }
+    yield* syncStack(revision, trunk);
     // The sync can drop merged changes and replace others with GitHub's, so the stack is found
     // again by its bookmarks; the highest left is its top.
     const left = yield* bookmarksAt(
@@ -244,7 +239,7 @@ export const submit = (
       yield* Console.error(`nothing left to submit: the sync left no bookmark of the stack`);
       return;
     }
-    // The sync rebases the rest of the stack even where that conflicts.
+    // The sync's checks match conflicts by change id, so they can miss one on a divergent change.
     const synced = yield* downstackChanges(bookmarkRevset(top.value.bookmark)).pipe(
       Effect.flatMap(withoutConflicts),
     );

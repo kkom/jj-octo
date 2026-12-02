@@ -9,7 +9,7 @@ A [jj](https://github.com/jj-vcs/jj) subcommand for GitHub that supports stacked
 
 `jj gh --help` documents every command, setting and environment variable. `jj gh <command> --help` documents a command's flags.
 
-Only `jj gh submit` pushes and opens pull requests. `jj gh merge` merges on GitHub, then rebases the rest of the stack locally. `jj gh sync` rebases the stacks onto the fetched trunk.
+Only `jj gh submit` pushes and opens pull requests, after it rebases the stack onto the fetched trunk. `jj gh merge` merges on GitHub, then rebases the rest of the stack locally. `jj gh sync` rebases the stacks onto the fetched trunk.
 
 ## Install
 
