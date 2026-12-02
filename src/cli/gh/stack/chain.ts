@@ -49,12 +49,19 @@ export const whyImmutable = (
     );
   });
 
-/** The `jj rebase` command that moves the bottom changes onto the trunk, or none without any. */
+/**
+ * The `jj rebase` command that moves the bottom changes onto the trunk, or none without any. It
+ * names a divergent change by its commit, since its change id names several.
+ */
 export const rebaseOntoTrunkCommand = (
   bottoms: string,
 ): Effect.Effect<Option.Option<string>, JjFailed, Jj> =>
   Effect.map(
-    logLines(bottoms, String.raw`"-s " ++ change_id.shortest(8) ++ "\n"`, AFTER_SNAPSHOT),
+    logLines(
+      bottoms,
+      String.raw`"-s " ++ if(divergent, commit_id.shortest(8), change_id.shortest(8)) ++ "\n"`,
+      AFTER_SNAPSHOT,
+    ),
     (rebased) =>
       rebased.length === 0
         ? Option.none()
