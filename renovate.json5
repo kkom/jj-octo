@@ -49,7 +49,7 @@
       // mise's own version
       customType: "regex",
       managerFilePatterns: ["/(^|/)mise\\.toml$/"],
-      matchStrings: ['min_version = \\{ soft = "(?<currentValue>[^"]+)" \\}'],
+      matchStrings: ['min_version = "(?<currentValue>[^"]+)"'],
       depNameTemplate: "jdx/mise",
       datasourceTemplate: "github-releases",
     },
