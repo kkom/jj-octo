@@ -36,7 +36,7 @@ const settingsSection: HelpSection = {
         ),
         (row) => `  ${row}`,
       ),
-      `  Default: ${setting.default.description}`,
+      `  Default: ${String(setting.default)}`,
     ]),
   ],
   title: "SETTINGS",

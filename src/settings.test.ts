@@ -4,7 +4,6 @@ import { Effect, FileSystem, Result } from "effect";
 
 import { JjFailed } from "./clients/jj";
 import { IGNORE_CLAUDE_CODE_FOOTER, readSetting, type Setting } from "./settings";
-import { withEnvironment } from "./testing/environment";
 import { GitClone, gitClone } from "./testing/git-clone";
 import { layer } from "./testing/it-effect";
 
@@ -13,22 +12,18 @@ const mode: Setting<"fast" | "slow"> = {
     { description: "Goes fast.", value: "fast" },
     { description: "Goes slow.", value: "slow" },
   ],
-  default: { description: "slow", value: Effect.succeed("slow") },
+  default: "slow",
   description: "How fast it goes.",
   key: "jj-octo.mode",
 };
 
-/** Writes `config` as the clone's jj config, and reads the setting in an environment of `env`. */
-const readWith = <A extends boolean | string>(
-  setting: Setting<A>,
-  config: string,
-  env: Readonly<Record<string, string>> = {},
-) =>
+/** Writes `config` as the clone's jj config, and reads the setting. */
+const readWith = <A extends boolean | string>(setting: Setting<A>, config: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const clone = yield* GitClone;
     yield* Effect.orDie(fs.writeFileString(clone.jjConfigFile, config));
-    return yield* readSetting(setting).pipe(Effect.result, withEnvironment(env));
+    return yield* readSetting(setting).pipe(Effect.result);
   });
 
 layer(gitClone())("readSetting", (it) => {
@@ -55,23 +50,5 @@ layer(gitClone())("readSetting", (it) => {
       expect(result).toStrictEqual(
         Result.fail(JjFailed.make({ message: "jj-octo.mode is true; set it to fast or slow" })),
       );
-    }));
-
-  it("reads a default that depends on the environment", () =>
-    Effect.gen(function* () {
-      const inCloudSession = yield* readWith(IGNORE_CLAUDE_CODE_FOOTER, "", {
-        CLAUDE_CODE_REMOTE: "true",
-      });
-      const elsewhere = yield* readWith(IGNORE_CLAUDE_CODE_FOOTER, "");
-      const overridden = yield* readWith(
-        IGNORE_CLAUDE_CODE_FOOTER,
-        "[jj-octo]\nignore-claude-code-footer = false\n",
-        { CLAUDE_CODE_REMOTE: "true" },
-      );
-      expect([inCloudSession, elsewhere, overridden]).toStrictEqual([
-        Result.succeed(true),
-        Result.succeed(false),
-        Result.succeed(false),
-      ]);
     }));
 });
