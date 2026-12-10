@@ -1,5 +1,5 @@
 # The oldest mise this file supports. An older one fails.
-min_version = "2026.11.16"
+min_version = "2026.12.5"
 
 [tools]
 bun = "1.4.5"
