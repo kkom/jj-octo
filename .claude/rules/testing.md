@@ -45,6 +45,15 @@ That's because a test-only path runs code production doesn't, and a loosened lim
 - ❌ A `skipBackoff` flag only tests set, or a pool timeout raised until a flaky failure stops
 - ✅ A test clock advanced past the backoff
 
+## Give paging code a small page size in a test
+
+Where a test needs paging code to reach its second page, pass that code a small page size. Pass it the way production passes the production size: through a layer, a config field or a factory's parameter. Then add at least one more item than that size. Beside the small size, say that it lets a test reach a second page, as "Control a test's timing through the runtime" asks. A test of the limit itself, such as one that measures a page's size in bytes, keeps the production size.
+
+That's because a full page makes every run slower and use more memory, while a small page runs the same code.
+
+- ❌ 1,001 rows inserted to reach the second page of a check that reads 1,000 at a time
+- ✅ The check given a page of 5 through its layer, and 6 rows
+
 ## Assert on complete objects
 
 That's because one equality assertion on the whole value also fails on a field the test didn't think to check.
