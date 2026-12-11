@@ -35,7 +35,7 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "4.1.7",
-    "@effect/tsgo": "0.74.1",
+    "@effect/tsgo": "0.76.0",
     "@graphql-codegen/cli": "8.0.0",
     "@graphql-codegen/client-preset": "7.0.1",
     "@octokit/graphql-schema": "16.0.0",
