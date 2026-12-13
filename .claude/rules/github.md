@@ -36,10 +36,12 @@ That's because naming it tells a reader who may lack access that it exists and w
 - ❌ A link to a private repository's pull request as the source of a rule
 - ✅ The rule itself, with no word on where it came from
 
-## Disclose that you're an AI
+## Disclose that you're an AI, once
 
-When you use a human's access token, end PR descriptions and comments with the model, the harness and the level of autonomy: prescriptive instruction, vague instruction, or acting autonomously to solve a goal.
+When you use a human's access token, name the model, the harness and the level of autonomy: prescriptive instruction, vague instruction, or acting autonomously to solve a goal. In a PR description, write it in the Authorship section. End a comment with it.
 
-That's because your actions could otherwise be mistaken for theirs.
+That's because your actions could otherwise be mistaken for theirs. A second statement of the same thing adds only noise.
 
-- ✅ _(sent by Claude Opus 5 from local Claude Code on behalf of @user, acting autonomously)_
+- ❌ An Authorship section, then a closing `_(sent by …)_` line that says the same
+- ✅ An Authorship section that reads "Claude Opus 5 in local Claude Code, acting autonomously on behalf of @user."
+- ✅ A comment that ends _(sent by Claude Opus 5 from local Claude Code on behalf of @user, acting autonomously)_
