@@ -19,6 +19,7 @@ import {
   descriptionSyncFor,
   normalizedDescription,
 } from "./plan";
+import { appendTrailers, splitTrailers } from "./trailers";
 
 export class DescriptionConflict extends Schema.TaggedError<
   DescriptionConflict,
@@ -156,8 +157,10 @@ export const syncDescription = (
     const git = yield* Git;
     const jj = yield* Jj;
     const records = yield* PrDescriptions;
+    // GitHub's text has no trailers, so the change keeps its own.
+    const { trailers } = splitTrailers(description);
     const describe = (text: string) =>
-      jj.run(["describe", "-r", bookmarkRevset(bookmark), "-m", text]);
+      jj.run(["describe", "-r", bookmarkRevset(bookmark), "-m", appendTrailers(text, trailers)]);
     const footer = { ignoreClaudeCodeFooter };
     const normalized = (text: string) => normalizedDescription(text, footer);
     const local = normalized(description);

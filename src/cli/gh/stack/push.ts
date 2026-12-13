@@ -28,6 +28,7 @@ import { basesFor, mustDissolve, titleAndBody } from "./plan";
 import type { NotCombined } from "./reconcile";
 import { register, type SeveralStacks, stackContaining } from "./stacks";
 import { type BranchesDeleted, type ConflictsWithTrunk, syncStack } from "./sync-stack";
+import { splitTrailers } from "./trailers";
 import { type TrunkMismatch, trunkAndDownstack } from "./trunk";
 
 interface PushOptions {
@@ -183,7 +184,7 @@ export const push = (
     for (const { base, change, open } of changes) {
       if (Option.isNone(open)) {
         const created = yield* github.createPullRequest({
-          ...titleAndBody(change.description),
+          ...titleAndBody(splitTrailers(change.description).message),
           base,
           draft,
           head: change.bookmark,
