@@ -73,8 +73,8 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("checks", (it) => {
       expect(printed).toStrictEqual([
         "required checks unknown: couldn't read the rules of main",
         "c  no open pull request",
-        "b  #2 unknown            head 0123456789ab differs from the change",
-        "a  #1 unknown",
+        "b  #2 unknown, failed: CI              head 0123456789ab differs from the change",
+        "a  #1 unknown, none failed or pending",
       ]);
     }));
 
@@ -90,10 +90,10 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("checks", (it) => {
         "",
         "c  no open pull request",
         "",
-        "b  #2 unknown            head 0123456789ab differs from the change",
+        "b  #2 unknown, failed: CI              head 0123456789ab differs from the change",
         "  maybe required  CI  cancelled",
         "",
-        "a  #1 unknown",
+        "a  #1 unknown, none failed or pending",
         "  maybe required  CI       success",
         "  maybe required  Cleanup  skipped",
       ]);

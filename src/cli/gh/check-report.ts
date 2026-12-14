@@ -67,8 +67,26 @@ const byName = <A extends { readonly name: string }>(items: readonly A[]): reado
 const rows = (requirement: string, checks: readonly Check[]): readonly (readonly string[])[] =>
   EffectArray.map(byName(checks), ({ name, outcome }) => [requirement, name, outcome]);
 
-const names = (required: readonly RequiredCheck[]): string =>
-  EffectArray.join(EffectArray.dedupe(EffectArray.map(required, ({ name }) => name)), ", ");
+const names = (named: readonly { readonly name: string }[]): string =>
+  EffectArray.join(EffectArray.dedupe(EffectArray.map(byName(named), ({ name }) => name)), ", ");
+
+// Where the required checks are unknown, the checks that failed, else those pending, of all the
+// pull request's checks, since either keeps it from merging if one of them is required.
+const unknownState = (checks: readonly Check[]): string => {
+  if (checks.length === 0) {
+    return "unknown, no checks yet";
+  }
+  return Option.match(
+    EffectArray.findFirst(["failed", "pending"] as const, (state) =>
+      EffectArray.some(checks, (check) => check.state === state),
+    ),
+    {
+      onNone: () => "unknown, none failed or pending",
+      onSome: (state) =>
+        `unknown, ${state}: ${names(EffectArray.filter(checks, (check) => check.state === state))}`,
+    },
+  );
+};
 
 /** What `checks` prints of a pull request's checks. */
 export interface CheckReport {
@@ -79,7 +97,9 @@ export interface CheckReport {
   readonly rows: readonly string[];
   /**
    * The state furthest from passing, naming the required checks in it unless they passed. It's
-   * `no required checks` where none are required, and `unknown` where they can't be known.
+   * `no required checks` where none are required. Where they can't be known, it's `unknown`,
+   * followed by the checks of all that failed, else of all that are pending, or by
+   * `none failed or pending`, or `no checks yet`.
    */
   readonly state: string;
 }
@@ -88,7 +108,7 @@ export const checkReport = (required: RequiredChecks, checks: readonly Check[]):
   Match.value(required).pipe(
     Match.tag("Unknown", () => ({
       rows: table(rows("maybe required", checks), 2),
-      state: "unknown",
+      state: unknownState(checks),
     })),
     Match.tag("Known", ({ checks: requiredChecks }) => {
       const relationToAny = (check: Check): Relation => {

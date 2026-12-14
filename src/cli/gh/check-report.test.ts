@@ -150,7 +150,7 @@ describe("checkReport", () => {
     });
   });
 
-  it("says where the required checks couldn't be read, and guesses none", () => {
+  it("says where the required checks couldn't be read, and names the checks of all that failed", () => {
     expect(
       checkReport(
         {
@@ -161,7 +161,23 @@ describe("checkReport", () => {
       ),
     ).toStrictEqual({
       rows: ["maybe required  CI  failure"],
-      state: "unknown",
+      state: "unknown, failed: CI",
     });
+  });
+
+  it.each([
+    { checks: [], state: "unknown, no checks yet" },
+    {
+      checks: [run("Lint", "success", "passed"), run("CI", "in_progress", "pending")],
+      state: "unknown, pending: CI",
+    },
+    {
+      checks: [run("CI", "success", "passed"), run("Cleanup", "skipped", "skipped")],
+      state: "unknown, none failed or pending",
+    },
+  ])("says $state where the required checks couldn't be read", ({ checks, state }) => {
+    expect(
+      checkReport({ _tag: "Unknown", reason: "couldn't read the rules of main" }, checks).state,
+    ).toBe(state);
   });
 });
