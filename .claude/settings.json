@@ -17,6 +17,6 @@
     ]
   },
   "permissions": {
-    "allow": ["Bash(jj *)"]
+    "allow": ["Bash(jj *)", "Bash(jj gh merge *)"]
   }
 }
