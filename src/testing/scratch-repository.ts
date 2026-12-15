@@ -224,7 +224,10 @@ const withRepositoryClients = (
 ): Layer.Layer<RepositoryClients | ScratchRepository, never, ScratchServices> =>
   Layer.provideMerge(
     Layer.effectContext(
-      Effect.flatMap(ScratchRepository, (built) => built.clientsIn(built.checkout)),
+      Effect.gen(function* () {
+        const built = yield* ScratchRepository;
+        return yield* built.clientsIn(built.checkout);
+      }),
     ),
     repository,
   );
