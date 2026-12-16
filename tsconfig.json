@@ -51,6 +51,7 @@
           "effectSucceedWithUndefined": "error",
           "effectSucceedWithVoid": "error",
           "effectTryWithoutCatch": "error",
+          "emptySchemaStructInTool": "error",
           "errorPayloadShadowsName": "error",
           // It causes circular-instantiation errors (TS2615, TS5115) that stock TypeScript doesn't
           // report.
@@ -113,6 +114,7 @@
           "nestedEffectGenYield": "error",
           "newPromise": "error",
           "newSchemaClass": "error",
+          "noStaticLayerOnService": "error",
           "nodeBuiltinImport": "error",
           "nonObjectEffectServiceType": "error",
           "obsoleteMatchImport": "error",
@@ -123,6 +125,7 @@
           "overriddenSchemaConstructor": "error",
           "preferBarrelImport": "error",
           "preferEffectArray": "error",
+          "preferEffectNumber": "error",
           "preferEffectRecord": "error",
           "preferEffectString": "error",
           "preferNamespaceImport": "error",
