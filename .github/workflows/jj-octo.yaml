@@ -73,6 +73,10 @@ jobs:
           fi
 
       - name: Check
+        env:
+          # The tests' repositories, on tmpfs, where jj's fdatasync calls don't wait behind other
+          # disk writes and time tests out
+          TMPDIR: /dev/shm
         run: bun run check
 
       - name: Run the built file
