@@ -24,6 +24,8 @@ export interface FakeRun {
   readonly cancelForbidden?: boolean;
   readonly completed: boolean;
   readonly id: string;
+  /** The clock's time in milliseconds from which GitHub lists the run, if not at once. */
+  readonly listedFrom?: number;
 }
 
 export interface FakeGitHubOptions<R = never> {

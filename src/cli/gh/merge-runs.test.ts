@@ -1,6 +1,7 @@
 import { expect } from "bun:test";
 
-import { Effect, Layer } from "effect";
+import { Effect, Fiber, Layer } from "effect";
+import { TestClock } from "effect/testing";
 
 import { GitHubFailed } from "../../clients/github/failure";
 import { squashMergeOnGitHub } from "../../testing/branch-changes";
@@ -36,11 +37,22 @@ const mergedWithRuns = (forbidden = false) =>
     });
   });
 
+// Merges up to `b` with `--cancel-pr-runs`. Advances the clock until the merge ends, since the merge
+// runs jj in real time before it sleeps.
+const mergeCancellingRuns = Effect.gen(function* () {
+  const fiber = yield* Effect.forkChild(merge("b", { cancelPrRuns: true }));
+  yield* TestClock.adjust("5 seconds").pipe(
+    Effect.andThen(Effect.yieldNow),
+    Effect.repeat({ until: () => fiber.pollUnsafe() !== undefined }),
+  );
+  return yield* Fiber.join(fiber);
+});
+
 layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
   it("with --cancel-pr-runs, cancels the merged pull requests' unfinished runs, and not the trunk's push run", () =>
     Effect.gen(function* () {
       yield* mergedWithRuns();
-      yield* merge("b", { cancelPrRuns: true });
+      yield* mergeCancellingRuns;
       const calls = yield* gitHubCalls;
       expect(calls).toStrictEqual(["merge the stack up to #2", "cancel run 11", "cancel run 21"]);
     }));
@@ -48,7 +60,7 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
   it("still cancels the other runs where one cancel fails, then fails", () =>
     Effect.gen(function* () {
       yield* mergedWithRuns(true);
-      const failure = yield* Effect.flip(merge("b", { cancelPrRuns: true }));
+      const failure = yield* Effect.flip(mergeCancellingRuns);
       expect({ calls: yield* gitHubCalls, failure }).toStrictEqual({
         calls: ["merge the stack up to #2", "cancel run 21"],
         failure: GitHubFailed.make({
