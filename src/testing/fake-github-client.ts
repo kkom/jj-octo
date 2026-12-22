@@ -1,4 +1,12 @@
-import { Array as EffectArray, Effect, Option, Record as EffectRecord, Ref, Result } from "effect";
+import {
+  Array as EffectArray,
+  Clock,
+  Effect,
+  Option,
+  Record as EffectRecord,
+  Ref,
+  Result,
+} from "effect";
 
 import type { GitHub } from "../clients/github/client";
 import { GitHubFailed } from "../clients/github/failure";
@@ -187,10 +195,15 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
         EffectArray.findFirst(stacks, ({ unmerged }) => unmerged.includes(pullRequest)),
       ),
     unfinishedRuns: ({ branch, commit }) =>
-      read(({ options: { runs = {} } }) =>
-        EffectArray.map(
-          EffectArray.filter(runs[commit] ?? [], (run) => run.branch === branch && !run.completed),
-          ({ id }) => WorkflowRunIdSchema.make(id),
+      Effect.flatMap(Clock.currentTimeMillis, (now) =>
+        read(({ options: { runs = {} } }) =>
+          EffectArray.map(
+            EffectArray.filter(
+              runs[commit] ?? [],
+              (run) => run.branch === branch && !run.completed && (run.listedFrom ?? 0) <= now,
+            ),
+            ({ id }) => WorkflowRunIdSchema.make(id),
+          ),
         ),
       ),
     unstack: (number) =>

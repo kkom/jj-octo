@@ -2,11 +2,12 @@ import { Array as EffectArray, Console, Effect, Exit, Option, Schema } from "eff
 import { Command, Flag } from "effect/cli";
 
 import { GitHub } from "../../clients/github/client";
-import { GitHubFailed } from "../../clients/github/failure";
+import type { GitHubFailed } from "../../clients/github/failure";
 import type { PullRequest, PullRequestNumber } from "../../clients/github/types";
 import type { Jj, JjFailed } from "../../clients/jj";
 import type { PrDescriptions } from "../../clients/pr-descriptions";
 import { asUserError, provideGitHubFromOrigin, revisionFlag, withHelp } from "../command";
+import { cancelPullRequestRuns } from "./cancel-runs";
 import { bookmarkTargets } from "./stack/bookmark-targets";
 import { changesToTrunk, whyImmutable } from "./stack/chain";
 import {
@@ -113,34 +114,6 @@ const mergeOnGitHub = (
     yield* Console.error(`merging ${numbered([number])}`);
     yield* github.mergePullRequest(number);
     return "merged" as const;
-  });
-
-const cancelPullRequestRuns = (changes: readonly StackChange[]) =>
-  Effect.gen(function* () {
-    const github = yield* GitHub;
-    const runs = (yield* Effect.forEach(
-      changes,
-      ({ bookmark, commitId }) => github.unfinishedRuns({ branch: bookmark, commit: commitId }),
-      { concurrency: 4 },
-    )).flat();
-    const [outcomes, failures] = yield* Effect.partition(runs, (run) => github.cancelRun(run), {
-      concurrency: 4,
-    });
-    const cancelled = EffectArray.filter(outcomes, (outcome) => outcome === "cancelled").length;
-    yield* Console.error(
-      `cancelled ${cancelled} workflow ${cancelled === 1 ? "run" : "runs"} of the merged pull requests`,
-    );
-    if (failures.length > 0) {
-      return yield* GitHubFailed.make({
-        message: EffectArray.join(
-          [
-            `couldn't cancel ${failures.length} of the merged pull requests' workflow runs:`,
-            ...EffectArray.map(failures, ({ message }) => message),
-          ],
-          "\n",
-        ),
-      });
-    }
   });
 
 const syncMerged = (
@@ -262,7 +235,7 @@ export const mergeCommand = Command.make(
     "Pull requests in a GitHub stack merge with those below them, all or none. One outside a stack merges alone, and only if based on the trunk.",
     "Then fetches, abandons the merged changes and rebases the rest of their stack onto the trunk. Leaves other stacks. Where a change on the stack is immutable, such as under an untracked remote bookmark, leaves the stack and says how to fix it.",
     "Pushes nothing and changes no other pull request. Names the changes above that have no pull request; `jj gh submit` opens them.",
-    "With `--cancel-pr-runs`, cancels the merged pull requests' unfinished workflow runs after the sync, even where the sync fails. Where a cancel fails, it tries the rest, then fails.",
+    "With `--cancel-pr-runs`, cancels the merged pull requests' unfinished workflow runs after the sync, even where the sync fails. Looks for them for 20 seconds, since GitHub lists a run some seconds after it starts it. Where a cancel fails, it tries the rest, then fails.",
     "Where GitHub queues the merge, `merge` neither syncs nor cancels runs. Once the pull requests merge, run `jj gh sync`, with `--all-workspaces` where only other workspaces' working copies are on the stack.",
   ),
 );
