@@ -35,7 +35,7 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "4.2.1",
-    "@effect/tsgo": "0.78.0",
+    "@effect/tsgo": "0.78.3",
     "@graphql-codegen/cli": "8.0.0",
     "@graphql-codegen/client-preset": "7.0.1",
     "@octokit/graphql-schema": "16.0.0",
@@ -46,8 +46,8 @@
     "graphql": "17.1.0",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
-    "oxlint-tsgolint": "7.0.2009",
-    "typescript": "7.0.2"
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2"
   },
   "engines": {
     "bun": ">=1.4.0"
