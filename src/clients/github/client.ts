@@ -6,6 +6,7 @@ import {
   Option,
   Schedule,
   type Schema,
+  Semaphore,
 } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
@@ -39,6 +40,9 @@ import {
   type WorkflowRunId,
   WorkflowRunIdSchema,
 } from "./types";
+
+// GitHub allows an account 100 requests at once, which other programs share.
+const REQUESTS_AT_ONCE = 30;
 
 export type MergeOutcome = "enqueued" | "merged";
 
@@ -133,8 +137,9 @@ export const GitHubLive = (
         ),
       );
 
+      const permits = yield* Semaphore.make(REQUESTS_AT_ONCE);
       const send = (request: HttpClientRequest.HttpClientRequest) =>
-        client.execute(request).pipe(
+        permits.withPermit(client.execute(request)).pipe(
           Effect.provideService(FetchHttpClient.RequestInit, requestInit),
           Effect.catchTag("HttpClientError", (error) =>
             Effect.fail(GitHubFailed.make({ message: error.message })),
