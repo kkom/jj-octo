@@ -1,4 +1,12 @@
-import { Array as EffectArray, Effect, Equal, Option, Schema } from "effect";
+import {
+  Array as EffectArray,
+  Effect,
+  Equal,
+  Option,
+  Order,
+  Record as EffectRecord,
+  Schema,
+} from "effect";
 import { HttpClientRequest } from "effect/http";
 
 import { formatJson } from "../../json";
@@ -11,13 +19,14 @@ import {
   CheckRuns,
   CombinedStatus,
   StatusCheckRule,
+  WorkflowRuns,
 } from "./responses";
 import type { Check, CheckState, RequiredCheck, RequiredChecks } from "./types";
 
 export interface CheckReads {
   /**
-   * The newest check run per name and app, and each commit status, of which GitHub lists only the
-   * latest per name.
+   * The newest check run per name and app, without those of superseded workflow runs, and each
+   * commit status, of which GitHub lists only the latest per name.
    */
   readonly latestChecks: (commit: string) => Effect.Effect<readonly Check[], GitHubFailed>;
   /** The checks the branch's rulesets and branch protection require, or why they're unknown. */
@@ -25,6 +34,7 @@ export interface CheckReads {
 }
 
 type CheckRun = (typeof CheckRuns.Type)["check_runs"][number];
+type WorkflowRun = (typeof WorkflowRuns.Type)["workflow_runs"][number];
 
 // The state of each conclusion. GitHub counts every other one as `failed`.
 const CONCLUSION_STATES: Readonly<Record<string, CheckState>> = {
@@ -48,29 +58,45 @@ const checkRunState = ({ conclusion, status }: CheckRun): CheckState => {
   return CONCLUSION_STATES[conclusion ?? ""] ?? "failed";
 };
 
+const newestPerKey = <A>(
+  runs: readonly A[],
+  keyOf: (run: A) => string,
+  order: Order.Order<A>,
+): readonly A[] =>
+  EffectArray.map(EffectRecord.values(EffectArray.groupBy(runs, keyOf)), (group) =>
+    EffectArray.max(group, order),
+  );
+
 // Each workflow run has its own check suite, numbered in the order the runs were created. Within
-// one, a re-run of a job gets a higher id. Across suites, ids don't follow that order: a draft's
-// skipped run can get a higher id than the run created once the pull request was ready.
-const isNewer = (run: CheckRun, than: CheckRun): boolean => {
-  const suite = BigInt(run.check_suite?.id ?? 0);
-  const thanSuite = BigInt(than.check_suite?.id ?? 0);
-  return suite === thanSuite ? BigInt(run.id) > BigInt(than.id) : suite > thanSuite;
-};
+// one, a re-run of a job gets a higher id. Across suites, ids don't follow that order: an older
+// run's job can get the higher id.
+const byCreation = Order.combine(
+  Order.mapInput(Order.BigInt, (run: CheckRun) => BigInt(run.check_suite?.id ?? 0)),
+  Order.mapInput(Order.BigInt, (run: CheckRun) => BigInt(run.id)),
+);
 
 /**
  * A commit keeps every run of a check, such as a cancelled run and its re-run. Same-named jobs in
  * two workflows are one check, as GitHub matches required checks by name.
  */
-const newestRuns = (runs: readonly CheckRun[]): readonly CheckRun[] => {
-  const newest = new Map<string, CheckRun>();
-  for (const run of runs) {
-    const key = formatJson([run.app?.id ?? null, run.name]);
-    const kept = newest.get(key);
-    if (kept === undefined || isNewer(run, kept)) {
-      newest.set(key, run);
-    }
-  }
-  return [...newest.values()];
+const newestRuns = (runs: readonly CheckRun[]): readonly CheckRun[] =>
+  newestPerKey(runs, ({ app, name }) => formatJson([app?.id ?? null, name]), byCreation);
+
+const suitesOf = (runs: readonly WorkflowRun[]): readonly string[] =>
+  EffectArray.flatMapNullishOr(runs, ({ check_suite_id: suite }) => suite?.toString());
+
+/**
+ * The check suites of the workflow runs that have a newer run of the same workflow and event.
+ * GitHub doesn't document it, but a required check that passed only in such a run doesn't count,
+ * even where the newer run lacks the check.
+ */
+const supersededSuites = (runs: readonly WorkflowRun[]): ReadonlySet<string> => {
+  const newest = newestPerKey(
+    runs,
+    ({ event, workflow_id: workflow }) => formatJson([workflow, event]),
+    Order.mapInput(Order.Number, ({ run_number: number }: WorkflowRun) => number),
+  );
+  return new Set(EffectArray.difference(suitesOf(runs), suitesOf(newest)));
 };
 
 const latestChecks = (
@@ -88,26 +114,38 @@ const latestChecks = (
         (request) =>
           json(CheckRuns)(request).pipe(Effect.map(({ check_runs: checkRuns }) => checkRuns)),
       ),
+      everyPage(
+        HttpClientRequest.get(repo("/actions/runs"), { urlParams: { head_sha: commit } }),
+        (request) =>
+          json(WorkflowRuns)(request).pipe(Effect.map(({ workflow_runs }) => workflow_runs)),
+      ),
       everyPage(HttpClientRequest.get(repo(`/commits/${commit}/status`)), (request) =>
         json(CombinedStatus)(request).pipe(Effect.map(({ statuses }) => statuses)),
       ),
     ],
     { concurrency: "unbounded" },
   ).pipe(
-    Effect.map(([runs, statuses]) => [
-      ...EffectArray.map(newestRuns(runs), (run): Check => ({
-        app: Option.fromNullishOr(run.app?.id),
-        name: run.name,
-        outcome: run.conclusion ?? run.status,
-        state: checkRunState(run),
-      })),
-      ...EffectArray.map(statuses, ({ context, state }): Check => ({
-        app: Option.none(),
-        name: context,
-        outcome: state,
-        state: STATUS_STATES[state] ?? "failed",
-      })),
-    ]),
+    Effect.map(([checkRuns, workflowRuns, statuses]) => {
+      const superseded = supersededSuites(workflowRuns);
+      const counted = EffectArray.filter(
+        checkRuns,
+        ({ check_suite: suite }) => suite === null || !superseded.has(String(suite.id)),
+      );
+      return [
+        ...EffectArray.map(newestRuns(counted), (run): Check => ({
+          app: Option.fromNullishOr(run.app?.id),
+          name: run.name,
+          outcome: run.conclusion ?? run.status,
+          state: checkRunState(run),
+        })),
+        ...EffectArray.map(statuses, ({ context, state }): Check => ({
+          app: Option.none(),
+          name: context,
+          outcome: state,
+          state: STATUS_STATES[state] ?? "failed",
+        })),
+      ];
+    }),
   );
 
 // Rules requiring results that can't be matched to checks by name.
