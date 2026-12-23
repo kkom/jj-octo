@@ -126,7 +126,10 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
         return record(`open ${head} on ${base}${draft ? " as a draft" : ""}`, (current) => ({
           ...current,
           created: current.created + 1,
-          open: { ...current.open, [head]: { base, body, draft, number, title } },
+          open: {
+            ...current.open,
+            [head]: { base, body, draft, head: `head of ${head}`, number, title },
+          },
         })).pipe(Effect.as(number));
       }),
     // GitHub rejects a stack with a pull request already in another.
@@ -164,6 +167,8 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
         Effect.as("merged"),
       ),
     openPullRequest: (branch) => read(({ open }) => Option.fromNullishOr(open[branch])),
+    openPullRequestsFrom: (branches) =>
+      read(({ open }) => EffectArray.map(branches, (branch) => Option.fromNullishOr(open[branch]))),
     pullRequestsFrom: (branch) =>
       read(({ merged, options: { pullRequestsFrom = () => [] } }) => [
         ...EffectArray.filterMap(merged, (recorded) =>

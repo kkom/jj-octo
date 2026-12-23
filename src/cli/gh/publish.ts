@@ -34,12 +34,13 @@ export const publish = (
         )}; run \`jj gh submit --publish\` instead`,
       });
     }
-    const found = yield* Effect.forEach(
-      changes,
-      ({ bookmark }) =>
-        Effect.map(github.openPullRequest(bookmark), (pullRequest) => ({ bookmark, pullRequest })),
-      { concurrency: "unbounded" },
+    const open = yield* github.openPullRequestsFrom(
+      EffectArray.map(changes, ({ bookmark }) => bookmark),
     );
+    const found = EffectArray.zipWith(changes, open, ({ bookmark }, pullRequest) => ({
+      bookmark,
+      pullRequest,
+    }));
     const missing = EffectArray.filter(found, ({ pullRequest }) => Option.isNone(pullRequest));
     if (missing.length > 0) {
       return yield* NotPublishable.make({

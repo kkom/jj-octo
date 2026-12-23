@@ -10,20 +10,12 @@ import { Command, Flag } from "effect/cli";
 
 import { GitHub } from "../../clients/github/client";
 import type { GitHubFailed } from "../../clients/github/failure";
-import {
-  type Check,
-  isOpen,
-  type ListedPullRequest,
-  type RequiredChecks,
-} from "../../clients/github/types";
+import type { Check, OpenPullRequest, RequiredChecks } from "../../clients/github/types";
 import type { Jj, JjFailed } from "../../clients/jj";
 import { asUserError, provideGitHubFromOrigin, revisionFlag, table, withHelp } from "../command";
 import { checkReport } from "./check-report";
 import { stackChanges } from "./stack/chain";
 import { CONFLICTED, type NotAStack } from "./stack/changes";
-
-const openOf = (pullRequests: readonly ListedPullRequest[]): Option.Option<ListedPullRequest> =>
-  EffectArray.findFirst(pullRequests, ({ state }) => isOpen(state));
 
 interface Checked {
   readonly bookmark: string;
@@ -31,7 +23,7 @@ interface Checked {
   readonly conflict: boolean;
   readonly open: Option.Option<{
     readonly latest: readonly Check[];
-    readonly pullRequest: ListedPullRequest;
+    readonly pullRequest: OpenPullRequest;
   }>;
 }
 
@@ -99,23 +91,24 @@ export const checks = (
     const [required, checked] = yield* Effect.all(
       [
         github.requiredChecks(trunk),
-        Effect.forEach(
-          stack,
-          ({ bookmark, commitId, conflict }) =>
-            github.pullRequestsFrom(bookmark).pipe(
-              Effect.flatMap((found) =>
-                Effect.transposeOption(
-                  Option.map(openOf(found), (pullRequest) =>
-                    github
-                      .latestChecks(pullRequest.head)
-                      .pipe(Effect.map((latest) => ({ latest, pullRequest }))),
-                  ),
-                ),
+        github
+          .openPullRequestsFrom(EffectArray.map(stack, ({ bookmark }) => bookmark))
+          .pipe(
+            Effect.flatMap((pullRequests) =>
+              Effect.forEach(
+                EffectArray.zip(stack, pullRequests),
+                ([{ bookmark, commitId, conflict }, found]) =>
+                  Effect.transposeOption(
+                    Option.map(found, (pullRequest) =>
+                      github
+                        .latestChecks(pullRequest.head)
+                        .pipe(Effect.map((latest) => ({ latest, pullRequest }))),
+                    ),
+                  ).pipe(Effect.map((open): Checked => ({ bookmark, commitId, conflict, open }))),
+                { concurrency: "unbounded" },
               ),
-              Effect.map((open): Checked => ({ bookmark, commitId, conflict, open })),
             ),
-          { concurrency: "unbounded" },
-        ),
+          ),
       ],
       { concurrency: "unbounded" },
     );

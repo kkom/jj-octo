@@ -29,6 +29,7 @@ export const openPullRequest = (base: string, number: number, title: string): Pu
   base,
   body: "",
   draft: true,
+  head: `head-${number}`,
   number: PullRequestNumberSchema.make(number),
   title,
 });

@@ -10,25 +10,21 @@ export type StackNumber = typeof StackNumberSchema.Type;
 export const WorkflowRunIdSchema = Schema.String.pipe(Schema.brand("WorkflowRunId"));
 export type WorkflowRunId = typeof WorkflowRunIdSchema.Type;
 
-export interface PullRequest {
+/** An open pull request, without its title and body, which a stack's listing lacks. */
+export interface OpenPullRequest {
   readonly base: string;
-  readonly body: string;
   readonly draft: boolean;
+  readonly head: string;
   readonly number: PullRequestNumber;
+}
+
+export interface PullRequest extends OpenPullRequest {
+  readonly body: string;
   readonly title: string;
 }
 
 /** `ready` is open and not a draft, and `closed` is closed unmerged. */
 export type PullRequestState = "closed" | "draft" | "merged" | "ready";
-
-const OPEN: Readonly<Record<PullRequestState, boolean>> = {
-  closed: false,
-  draft: true,
-  merged: false,
-  ready: true,
-};
-
-export const isOpen = (state: PullRequestState): boolean => OPEN[state];
 
 /** A stack registered on GitHub. */
 export interface StackLink {

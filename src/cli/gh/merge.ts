@@ -3,7 +3,7 @@ import { Command, Flag } from "effect/cli";
 
 import { GitHub } from "../../clients/github/client";
 import type { GitHubFailed } from "../../clients/github/failure";
-import type { PullRequest, PullRequestNumber } from "../../clients/github/types";
+import type { OpenPullRequest, PullRequestNumber } from "../../clients/github/types";
 import type { Jj, JjFailed } from "../../clients/jj";
 import type { PrDescriptions } from "../../clients/pr-descriptions";
 import { asUserError, provideGitHubFromOrigin, revisionFlag, withHelp } from "../command";
@@ -46,10 +46,8 @@ const SYNC_HINT =
 const pullRequestToMerge = (changes: readonly StackChange[], trunk: string) =>
   Effect.gen(function* () {
     const github = yield* GitHub;
-    const opened = yield* Effect.forEach(
-      changes,
-      ({ bookmark }) => github.openPullRequest(bookmark),
-      { concurrency: "unbounded" },
+    const opened = yield* github.openPullRequestsFrom(
+      EffectArray.map(changes, ({ bookmark }) => bookmark),
     );
     const top = changes.at(-1)?.bookmark ?? "";
     const pullRequest = opened.at(-1) ?? Option.none();
@@ -89,7 +87,7 @@ const pullRequestToMerge = (changes: readonly StackChange[], trunk: string) =>
   });
 
 const mergeOnGitHub = (
-  { base, number }: PullRequest,
+  { base, number }: OpenPullRequest,
   { lowest, trunk }: { readonly lowest: PullRequestNumber; readonly trunk: string },
 ) =>
   Effect.gen(function* () {
@@ -167,12 +165,15 @@ export const merge = (
         bottom === undefined ? Effect.succeedNone : whyImmutable(bottom.bookmark, bottom.commitId),
         bookmarksAt(upstackRevset(bookmarkRevset(top))).pipe(
           Effect.flatMap((above) =>
-            // Only a hint, so a failed lookup drops it rather than fail the merge.
-            Effect.filter(
-              above,
-              (bookmark) => Effect.map(github.openPullRequest(bookmark), Option.isNone),
-              { concurrency: "unbounded" },
-            ).pipe(Effect.orElseSucceed(() => [])),
+            github.openPullRequestsFrom(above).pipe(
+              Effect.map((open) =>
+                EffectArray.filter(above, (_, index) =>
+                  Option.isNone(open[index] ?? Option.none()),
+                ),
+              ),
+              // Only a hint, so a failed lookup drops it rather than fail the merge.
+              Effect.orElseSucceed(() => []),
+            ),
           ),
         ),
       ],

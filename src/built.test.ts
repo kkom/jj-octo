@@ -26,7 +26,16 @@ import { ScratchRepository, scratchRepository } from "./testing/scratch-reposito
 // GitHub's open pull requests from branch `a`.
 const pullRequestOfA = ({ path: requestPath }: InterceptedRequest) =>
   requestPath === "/repos/owner/name/pulls?head=owner%3Aa&state=open"
-    ? [{ base: { ref: "main" }, body: "", draft: true, number: 7, title: "a" }]
+    ? [
+        {
+          base: { ref: "main" },
+          body: "",
+          draft: true,
+          head: { sha: "abc" },
+          number: 7,
+          title: "a",
+        },
+      ]
     : [];
 
 // What the proxy receives and `log` prints for that pull request.

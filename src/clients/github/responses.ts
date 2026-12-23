@@ -16,18 +16,20 @@ export const CreatedPullRequest = responseOf<"pulls/create">()(
 export const CreatedStack = responseOf<"pull-request-stacks/create">()(
   Schema.Struct({ number: StackNumberSchema }),
 );
+const StackOfPullRequest = Schema.Struct({ number: Schema.optionalKey(StackNumberSchema) });
 export const PullRequests = responseOf<"pulls/list">()(
   Schema.Array(
     Schema.Struct({
       base: Schema.Struct({ ref: Schema.String }),
       body: Schema.NullOr(Schema.String),
       draft: Schema.optionalKey(Schema.Boolean),
+      head: Schema.Struct({ sha: Schema.String }),
       number: PullRequestNumberSchema,
+      stack: Schema.optionalKey(Schema.NullOr(StackOfPullRequest)),
       title: Schema.String,
     }),
   ),
 );
-const StackOfPullRequest = Schema.Struct({ number: Schema.optionalKey(StackNumberSchema) });
 export const AnyPullRequests = responseOf<"pulls/list">()(
   Schema.Array(
     Schema.Struct({
@@ -42,6 +44,19 @@ export const AnyPullRequests = responseOf<"pulls/list">()(
       title: Schema.String,
     }),
   ),
+);
+export const StackPullRequests = responseOf<"pull-request-stacks/get">()(
+  Schema.Struct({
+    pull_requests: Schema.Array(
+      Schema.Struct({
+        base: Schema.Struct({ ref: Schema.String }),
+        draft: Schema.Boolean,
+        head: Schema.Struct({ ref: Schema.String, sha: Schema.String }),
+        number: PullRequestNumberSchema,
+        state: Schema.String,
+      }),
+    ),
+  }),
 );
 const StackedPullRequest = Schema.Struct({
   merged_at: Schema.NullOr(Schema.String),
