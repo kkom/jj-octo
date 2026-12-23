@@ -12,6 +12,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } fr
 import { type CheckReads, checkReads } from "./checks";
 import type { Connection } from "./connection";
 import { failWith, GitHubFailed, urlOf } from "./failure";
+import { type OpenPullRequestReads, openPullRequestReads } from "./open-pull-requests";
 import { bodyOf } from "./openapi";
 import { everyPage } from "./pages";
 import { type PullRequestWrites, pullRequestWrites } from "./pull-request-writes";
@@ -24,7 +25,6 @@ import {
   listedPullRequest,
   remoteStack,
   MergeResult,
-  PullRequests,
   RepositoryDetails,
   Stacks,
   StartedMerge,
@@ -32,7 +32,6 @@ import {
 } from "./responses";
 import { approvedPullRequests, type SearchedPullRequest } from "./search";
 import {
-  type PullRequest,
   type ListedPullRequest,
   type PullRequestNumber,
   type RemoteStack,
@@ -78,9 +77,6 @@ export class GitHub extends Context.Service<
     readonly mergePullRequest: (
       pullRequest: PullRequestNumber,
     ) => Effect.Effect<void, GitHubFailed>;
-    readonly openPullRequest: (
-      branch: string,
-    ) => Effect.Effect<Option.Option<PullRequest>, GitHubFailed>;
     /** In any state, newest first. */
     readonly pullRequestsFrom: (
       branch: string,
@@ -99,6 +95,7 @@ export class GitHub extends Context.Service<
     /** The stack's pull requests stay open. */
     readonly unstack: (stack: StackNumber) => Effect.Effect<void, GitHubFailed>;
   } & CheckReads &
+    OpenPullRequestReads &
     PullRequestWrites
 >()("jj-octo/clients/github/client/GitHub") {}
 
@@ -176,11 +173,6 @@ export const GitHubLive = (
 
       const mergeRequest = (path: string) => json(MergeResult)(HttpClientRequest.get(repo(path)));
 
-      const fromBranch = (branch: string, state: "all" | "open") =>
-        HttpClientRequest.get(repo("/pulls"), {
-          urlParams: { head: `${repository.owner}:${branch}`, state },
-        });
-
       return {
         addToStack: (stack, pullRequests) =>
           send(
@@ -191,6 +183,7 @@ export const GitHubLive = (
         approvedPullRequests: (pullRequests) =>
           approvedPullRequests({ json, send }, repository, pullRequests),
         ...checkReads({ json, send }, repo),
+        ...openPullRequestReads({ json, send }, repository, repo),
         ...pullRequestWrites({ json, send }, repo),
         // GitHub answers 409 for a run that completed after it was listed.
         cancelRun: (run) =>
@@ -253,23 +246,13 @@ export const GitHubLive = (
               message: `merging #${pullRequest} ended ${settled.status}: ${settled.details.message}`,
             });
           }),
-        openPullRequest: (branch) =>
-          json(PullRequests)(fromBranch(branch, "open")).pipe(
-            Effect.map((found) =>
-              Option.map(
-                Option.fromNullishOr(found[0]),
-                ({ base, body, draft, number, title }) => ({
-                  base: base.ref,
-                  body: body ?? "",
-                  draft: draft ?? false,
-                  number,
-                  title,
-                }),
-              ),
-            ),
-          ),
         pullRequestsFrom: (branch) =>
-          everyPage(fromBranch(branch, "all"), json(AnyPullRequests)).pipe(
+          everyPage(
+            HttpClientRequest.get(repo("/pulls"), {
+              urlParams: { head: `${repository.owner}:${branch}`, state: "all" },
+            }),
+            json(AnyPullRequests),
+          ).pipe(
             Effect.map((found) => EffectArray.map(found, (listed) => listedPullRequest(listed))),
           ),
         stackOf,

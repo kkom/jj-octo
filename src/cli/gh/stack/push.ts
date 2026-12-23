@@ -43,7 +43,7 @@ interface PushOptions {
   readonly targets: BookmarkTargets;
 }
 
-interface OpenPullRequest {
+interface SyncedPullRequest {
   readonly pullRequest: PullRequest;
   readonly synced: SyncedDescription;
 }
@@ -113,7 +113,7 @@ export const push = (
         base,
         change,
         open: Option.isNone(pullRequest)
-          ? Option.none<OpenPullRequest>()
+          ? Option.none<SyncedPullRequest>()
           : Option.some({
               pullRequest: pullRequest.value,
               synced: yield* syncDescription(change, pullRequest.value, options),

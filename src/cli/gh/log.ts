@@ -3,7 +3,7 @@ import { Command } from "effect/cli";
 
 import { GitHub } from "../../clients/github/client";
 import type { GitHubFailed } from "../../clients/github/failure";
-import type { PullRequest } from "../../clients/github/types";
+import type { OpenPullRequest } from "../../clients/github/types";
 import type { Jj, JjFailed } from "../../clients/jj";
 import { asUserError, provideGitHubFromOrigin, revisionFlag, table, withHelp } from "../command";
 import { bookmarkTargets } from "./stack/bookmark-targets";
@@ -13,7 +13,7 @@ import { CONFLICTED, type NotAStack, type Pushed, pushedState } from "./stack/ch
 interface LogEntry {
   readonly bookmark: string;
   readonly conflict: boolean;
-  readonly pullRequest: Option.Option<PullRequest>;
+  readonly pullRequest: Option.Option<OpenPullRequest>;
   readonly pushed: Pushed;
 }
 
@@ -42,17 +42,15 @@ export const log = (
     const [targets, pullRequests] = yield* Effect.all(
       [
         bookmarkTargets,
-        Effect.forEach(stack, ({ bookmark }) => github.openPullRequest(bookmark), {
-          concurrency: "unbounded",
-        }),
+        github.openPullRequestsFrom(EffectArray.map(stack, ({ bookmark }) => bookmark)),
       ],
       { concurrency: "unbounded" },
     );
     return logLines(
-      EffectArray.map(stack, (change, index) => ({
+      EffectArray.zipWith(stack, pullRequests, (change, pullRequest) => ({
         bookmark: change.bookmark,
         conflict: change.conflict,
-        pullRequest: pullRequests[index] ?? Option.none(),
+        pullRequest,
         pushed: pushedState(targets.get(change.bookmark), change),
       })),
     );

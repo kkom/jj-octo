@@ -2,12 +2,12 @@ import { expect } from "bun:test";
 
 import { Effect, Layer, String as EffectString } from "effect";
 
-import type { ListedPullRequest, RequiredChecks } from "../../clients/github/types";
+import type { RequiredChecks } from "../../clients/github/types";
 import { requiring, run } from "../../testing/checks";
 import { conflictWithTrunk } from "../../testing/conflicts";
 import { fakeGitHub, setUpGitHub } from "../../testing/fake-github";
 import { layer } from "../../testing/it-effect";
-import { pullRequest } from "../../testing/pull-requests";
+import { openPullRequestsAB } from "../../testing/pull-requests";
 import { ScratchRepository, scratchRepository } from "../../testing/scratch-repository";
 import { checks } from "./checks";
 
@@ -18,19 +18,16 @@ const checkedStack = (required: RequiredChecks = requiring("CI")) =>
     const repository = yield* ScratchRepository;
     yield* repository.stack("a", "b", "c");
     const commitA = yield* repository.commitOf("a");
-    const commitC = yield* repository.commitOf("c");
     const pushedEarlier = "0123456789abcdef0123456789abcdef01234567";
-    const byBranch: Readonly<Record<string, readonly ListedPullRequest[]>> = {
-      a: [pullRequest(1, "ready", commitA)],
-      b: [pullRequest(2, "draft", pushedEarlier), pullRequest(3, "merged", "x")],
-      c: [pullRequest(4, "closed", commitC)],
-    };
     yield* setUpGitHub({
       checks: {
         [commitA]: [run("CI", "success", "passed"), run("Cleanup", "skipped", "skipped")],
         [pushedEarlier]: [run("CI", "cancelled", "failed")],
       },
-      pullRequestsFrom: (branch) => byBranch[branch] ?? [],
+      open: {
+        a: { ...openPullRequestsAB.a, head: commitA },
+        b: { ...openPullRequestsAB.b, head: pushedEarlier },
+      },
       required: { main: required },
     });
   });
@@ -121,16 +118,15 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("checks", (it) => {
       const branches = yield* repository.branches;
       const pushedB = branches["b"] ?? "";
       const commitA = yield* repository.commitOf("a");
-      const byBranch: Readonly<Record<string, readonly ListedPullRequest[]>> = {
-        a: [pullRequest(1, "ready", commitA)],
-        b: [pullRequest(2, "ready", pushedB)],
-      };
       yield* setUpGitHub({
         checks: {
           [commitA]: [run("CI", "success", "passed")],
           [pushedB]: [run("CI", "failure", "failed")],
         },
-        pullRequestsFrom: (branch) => byBranch[branch] ?? [],
+        open: {
+          a: { ...openPullRequestsAB.a, head: commitA },
+          b: { ...openPullRequestsAB.b, head: pushedB },
+        },
         required: { main: requiring("CI") },
       });
       const printed = yield* checks("@", { verbose: false });
