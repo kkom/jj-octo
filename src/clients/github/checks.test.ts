@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 
 import { Array as EffectArray, Effect, Option, Order } from "effect";
 
-import { callGitHub, gitHubThroughProxy } from "../../testing/github-client";
+import { callGitHub, gitHubThroughProxy, workflowRun } from "../../testing/github-client";
 import { type InterceptedRequest, Reply } from "../../testing/intercepting-proxy";
 import { layer } from "../../testing/it-effect";
 import type { Check } from "./types";
@@ -12,6 +12,7 @@ const OTHER_APP = 9;
 
 const checkRunsPath = (page: number) =>
   `/repos/owner/name/commits/abc/check-runs?filter=all&per_page=100&page=${page}`;
+const workflowRunsPath = "/repos/owner/name/actions/runs?head_sha=abc&per_page=100&page=1";
 const statusPath = (page: number) =>
   `/repos/owner/name/commits/abc/status?per_page=100&page=${page}`;
 
@@ -32,12 +33,20 @@ const checkRun = ({
   readonly suite?: number;
 }) => ({ app: { id: app }, check_suite: { id: suite }, conclusion, id, name, status });
 
-// A GitHub whose listings of commit `abc` hold the check runs and statuses, each on one page.
+// A GitHub whose listings of commit `abc` hold the check runs, statuses and workflow runs, each on
+// one page.
 const listing =
-  (runs: readonly unknown[], statuses: readonly unknown[]) =>
+  (
+    runs: readonly unknown[],
+    statuses: readonly unknown[],
+    workflowRuns: readonly unknown[] = [workflowRun({ id: 1 })],
+  ) =>
   ({ path }: InterceptedRequest): unknown => {
     if (path === checkRunsPath(1)) {
       return { check_runs: runs, total_count: runs.length };
+    }
+    if (path === workflowRunsPath) {
+      return { total_count: workflowRuns.length, workflow_runs: workflowRuns };
     }
     if (path === statusPath(1)) {
       return { state: "pending", statuses, total_count: statuses.length };
@@ -45,8 +54,14 @@ const listing =
     return new Reply(404, { message: "Not Found" });
   };
 
+const REQUESTS = [
+  `GET api.github.com${workflowRunsPath}`,
+  `GET api.github.com${checkRunsPath(1)}`,
+  `GET api.github.com${statusPath(1)}`,
+];
+
 // The checks of commit `abc`, and the requests GitHub received. They're sorted, since the check
-// runs and the statuses are read at once.
+// runs, the workflow runs and the statuses are read at once.
 const readLatestChecks = (respond: (request: InterceptedRequest) => unknown) =>
   callGitHub(respond, (github) => github.latestChecks("abc")).pipe(
     Effect.map(({ requests, result }) => ({
@@ -74,15 +89,19 @@ layer(gitHubThroughProxy)("latestChecks", (it) => {
             checkRun({ id: 30, name: "CI", status: "queued" }),
             checkRun({ conclusion: "success", id: 20, name: "CI" }),
             checkRun({ conclusion: "cancelled", id: 10, name: "Merge Gate" }),
-            // The same name from another app is another check.
-            checkRun({ app: OTHER_APP, conclusion: "failure", id: 5, name: "CI" }),
-            { ...checkRun({ conclusion: "success", id: 3, name: "CI" }), app: null },
+            // The same name from another app is another check. Its suite has no workflow run.
+            checkRun({ app: OTHER_APP, conclusion: "failure", id: 5, name: "CI", suite: 2 }),
+            {
+              ...checkRun({ conclusion: "success", id: 3, name: "CI" }),
+              app: null,
+              check_suite: null,
+            },
           ],
           [],
         ),
       );
       expect(checks).toStrictEqual({
-        requests: [`GET api.github.com${checkRunsPath(1)}`, `GET api.github.com${statusPath(1)}`],
+        requests: REQUESTS,
         result: [
           check("Merge Gate", "success", "passed"),
           check("CI", "queued", "pending"),
@@ -92,8 +111,8 @@ layer(gitHubThroughProxy)("latestChecks", (it) => {
       });
     }));
 
-  // `submit` opens a draft, whose run skips CI, and `publish` starts a second run. GitHub can give
-  // the draft run's job the higher id.
+  // Two workflows can have a job of the same name. GitHub can give the older run's job the higher
+  // id.
   it("counts the run of the newest check suite, whatever the runs' ids", () =>
     Effect.gen(function* () {
       const checks = yield* readLatestChecks(
@@ -103,11 +122,43 @@ layer(gitHubThroughProxy)("latestChecks", (it) => {
             checkRun({ conclusion: "success", id: 40, name: "CI", suite: 8 }),
           ],
           [],
+          [workflowRun({ id: 8 }), workflowRun({ id: 7, workflow: 2 })],
         ),
       );
       expect(checks).toStrictEqual({
-        requests: [`GET api.github.com${checkRunsPath(1)}`, `GET api.github.com${statusPath(1)}`],
+        requests: REQUESTS,
         result: [check("CI", "success", "passed")],
+      });
+    }));
+
+  // A workflow can name a check after what the run is for, such as `CI (draft)`. GitHub then has no
+  // result for a required `CI`, though an older run's passed.
+  it("counts no check of a workflow's older run for an event, even one its newer run lacks", () =>
+    Effect.gen(function* () {
+      const checks = yield* readLatestChecks(
+        listing(
+          [
+            checkRun({ conclusion: "failure", id: 30, name: "CI (draft)", suite: 8 }),
+            checkRun({ conclusion: "success", id: 40, name: "CI", suite: 7 }),
+            checkRun({ conclusion: "success", id: 20, name: "Push", suite: 6 }),
+            checkRun({ conclusion: "success", id: 10, name: "Lint", suite: 5 }),
+          ],
+          [],
+          [
+            workflowRun({ id: 7, number: 1 }),
+            workflowRun({ id: 8, number: 2 }),
+            workflowRun({ event: "push", id: 6 }),
+            workflowRun({ id: 5, workflow: 2 }),
+          ],
+        ),
+      );
+      expect(checks).toStrictEqual({
+        requests: REQUESTS,
+        result: [
+          check("CI (draft)", "failure", "failed"),
+          check("Push", "success", "passed"),
+          check("Lint", "success", "passed"),
+        ],
       });
     }));
 
@@ -132,7 +183,7 @@ layer(gitHubThroughProxy)("latestChecks", (it) => {
         ),
       );
       expect(checks).toStrictEqual({
-        requests: [`GET api.github.com${checkRunsPath(1)}`, `GET api.github.com${statusPath(1)}`],
+        requests: REQUESTS,
         result: [
           check("success", "success", "passed"),
           check("neutral", "neutral", "passed"),
@@ -158,7 +209,7 @@ layer(gitHubThroughProxy)("latestChecks", (it) => {
         ),
       );
       expect(checks).toStrictEqual({
-        requests: [`GET api.github.com${checkRunsPath(1)}`, `GET api.github.com${statusPath(1)}`],
+        requests: REQUESTS,
         result: [
           { ...check("ci/success", "success", "passed"), app: Option.none() },
           { ...check("ci/pending", "pending", "pending"), app: Option.none() },
@@ -180,6 +231,7 @@ layer(gitHubThroughProxy)("latestChecks", (it) => {
           total_count: 101,
         },
         [statusPath(1)]: { state: "pending", statuses: [], total_count: 0 },
+        [workflowRunsPath]: { total_count: 1, workflow_runs: [workflowRun({ id: 1 })] },
       };
       const { requests, result } = yield* callGitHub(
         ({ path }) => pages[path] ?? new Reply(404, { message: "Not Found" }),
@@ -187,6 +239,7 @@ layer(gitHubThroughProxy)("latestChecks", (it) => {
       );
       expect({ requests: EffectArray.sort(requests, Order.String), result }).toStrictEqual({
         requests: [
+          `GET api.github.com${workflowRunsPath}`,
           `GET api.github.com${checkRunsPath(1)}`,
           `GET api.github.com${checkRunsPath(2)}`,
           `GET api.github.com${statusPath(1)}`,

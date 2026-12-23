@@ -12,6 +12,7 @@ import { FetchHttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 
 import { GitHub, GitHubLive } from "../clients/github/client";
+import type { WorkflowRuns } from "../clients/github/responses";
 import {
   type InterceptedRequest,
   InterceptingProxy,
@@ -57,6 +58,28 @@ export const callGitHub = <A, E>(
       result,
     };
   });
+
+/** A workflow run as GitHub lists it, whose check suite has the run's id. */
+export const workflowRun = ({
+  event = "pull_request",
+  id,
+  number = id,
+  status = "completed",
+  workflow = 1,
+}: {
+  readonly event?: string;
+  readonly id: number;
+  readonly number?: number;
+  readonly status?: string;
+  readonly workflow?: number;
+}): (typeof WorkflowRuns.Type)["workflow_runs"][number] => ({
+  check_suite_id: id,
+  event,
+  id,
+  run_number: number,
+  status,
+  workflow_id: workflow,
+});
 
 // The path of a page of the search for open, approved pull requests with the terms.
 export const searchPath = (terms: string, page = 1): string =>

@@ -89,24 +89,25 @@ const MergeRequest = Schema.Struct({
 });
 export const StartedMerge = responseOf<"pulls/merge-async">()(MergeRequest);
 export const MergeResult = responseOf<"pulls/get-merge-async-result">()(MergeRequest);
-// GitHub types a run's int64 id as `number | bigint`, though JSON parses only to a number.
+// GitHub types an int64 id as `number | bigint`, though JSON parses only to a number.
+const Int64 = Schema.Union([Schema.Finite, Schema.BigInt]);
+const WorkflowRun = Schema.Struct({
+  check_suite_id: Schema.optionalKey(Int64),
+  event: Schema.String,
+  id: Int64,
+  run_number: Schema.Finite,
+  status: Schema.NullOr(Schema.String),
+  workflow_id: Schema.Finite,
+});
 export const WorkflowRuns = responseOf<"actions/list-workflow-runs-for-repo">()(
-  Schema.Struct({
-    workflow_runs: Schema.Array(
-      Schema.Struct({
-        id: Schema.Union([Schema.Finite, Schema.BigInt]),
-        status: Schema.NullOr(Schema.String),
-      }),
-    ),
-  }),
+  Schema.Struct({ workflow_runs: Schema.Array(WorkflowRun) }),
 );
 
-// A check run's id is an int64 too.
 const CheckRun = Schema.Struct({
   app: Schema.NullOr(Schema.Struct({ id: Schema.Finite })),
-  check_suite: Schema.NullOr(Schema.Struct({ id: Schema.Union([Schema.Finite, Schema.BigInt]) })),
+  check_suite: Schema.NullOr(Schema.Struct({ id: Int64 })),
   conclusion: Schema.NullOr(Schema.String),
-  id: Schema.Union([Schema.Finite, Schema.BigInt]),
+  id: Int64,
   name: Schema.String,
   status: Schema.String,
 });

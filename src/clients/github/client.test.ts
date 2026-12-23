@@ -3,7 +3,7 @@ import { expect } from "bun:test";
 import { Array as EffectArray, Effect, Result, Schema } from "effect";
 
 import { withEnvironment } from "../../testing/environment";
-import { callGitHub, gitHubThroughProxy } from "../../testing/github-client";
+import { callGitHub, gitHubThroughProxy, workflowRun } from "../../testing/github-client";
 import { InterceptingProxy, Reply } from "../../testing/intercepting-proxy";
 import { layer } from "../../testing/it-effect";
 import { pullRequest } from "../../testing/pull-requests";
@@ -22,12 +22,11 @@ layer(gitHubThroughProxy)("unfinishedRuns", (it) => {
       // A full first page, of which only run 100 is unfinished, then a short one with run 101.
       const pages: Readonly<Record<string, unknown>> = {
         [runsPath(1)]: {
-          workflow_runs: Array.from({ length: 100 }, (_, index) => ({
-            id: index + 1,
-            status: index === 99 ? "in_progress" : "completed",
-          })),
+          workflow_runs: Array.from({ length: 100 }, (_, index) =>
+            workflowRun({ id: index + 1, status: index === 99 ? "in_progress" : "completed" }),
+          ),
         },
-        [runsPath(2)]: { workflow_runs: [{ id: 101, status: "queued" }] },
+        [runsPath(2)]: { workflow_runs: [workflowRun({ id: 101, status: "queued" })] },
       };
       const outcome = yield* callGitHub(
         ({ path }) => pages[path],
