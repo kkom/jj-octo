@@ -76,6 +76,27 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHubAB))("sync", (it) => {
       }).toStrictEqual({ branches: pushed, calls: [], log: ["b [b]"] });
     }));
 
+  it("keeps a change's deletion of a file that the merged change below it adds", () =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      yield* repository.jj("restore", "--from", "main", "--into", "b", "a.txt");
+      yield* squashMergeOnGitHub("a");
+      yield* syncing();
+      expect({
+        files: yield* repository.files("b"),
+        log: yield* repository.log,
+      }).toStrictEqual({ files: ["b.txt", "base.txt"], log: ["b [b]"] });
+    }));
+
+  it("abandons an unmerged change whose branch GitHub deleted", () =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      yield* repository.git("branch", "--quiet", "--delete", "--force", "b");
+      yield* syncing();
+      const log = yield* repository.log;
+      expect(log).toStrictEqual(["a [a]"]);
+    }));
+
   // GitHub can delete a merged branch after the fetch, which leaves its bookmark on the trunk.
   it("abandons a merged change and forgets its bookmark, with the branch still on GitHub", () =>
     Effect.gen(function* () {

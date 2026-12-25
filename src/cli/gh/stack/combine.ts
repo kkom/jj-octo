@@ -1,19 +1,16 @@
 import { Array as EffectArray, Console, Effect, String as EffectString } from "effect";
 
 import { Jj, type JjFailed } from "../../../clients/jj";
-import { formatJson } from "../../../json";
 import type { BookmarkTargets } from "./bookmark-targets";
-import { anyOf, bookmarkRevset, changeRevset, commitsAt, logLines } from "./changes";
+import { bookmarkRevset, changeRevset, commitsAt, logLines } from "./changes";
 
 // Combines a local change with its GitHub branch after a fetch, for `sync` and `submit`.
 
 /** Where a stack bookmark pointed before the fetch. */
 export interface BookmarkBeforeFetch {
-  /** The ids of the changes on top of it, which the fetch can move off the stack. */
-  readonly above: readonly string[];
   /** The change id, which survives rewrites. */
   readonly change: string;
-  /** Whether it's the working copy, which the fetch can replace with a new one off the stack. */
+  /** Whether it's the working copy. */
   readonly editing: boolean;
   readonly local: string;
   readonly name: string;
@@ -35,38 +32,19 @@ export const bookmarksBeforeFetch = (
 ): Effect.Effect<readonly BookmarkBeforeFetch[], JjFailed, Jj> =>
   Effect.gen(function* () {
     const named = [...targets];
-    const bookmarked = `(${revset}) & bookmarks()`;
-    // The bookmarked commits and their children, in one read. The children's parents link each
-    // child to its bookmarked commit.
     const output = yield* logLines(
-      `(${bookmarked}) | children(${bookmarked})`,
-      String.raw`commit_id ++ "\t" ++ change_id ++ "\t" ++ current_working_copy ++ "\t" ++ parents.map(|p| p.commit_id()).join(",") ++ "\t" ++ self.contained_in(${formatJson(bookmarked)}) ++ "\n"`,
+      `(${revset}) & bookmarks()`,
+      String.raw`commit_id ++ "\t" ++ change_id ++ "\t" ++ current_working_copy ++ "\n"`,
     );
-    const logged = EffectArray.map(output, (line) => {
-      const [commit, change = "", workingCopy, parents = "", isBookmarked] = EffectString.split(
-        line,
-        "\t",
-      );
-      return {
-        change,
-        commit,
-        editing: workingCopy === "true",
-        isBookmarked: isBookmarked === "true",
-        parents: EffectString.split(parents, ","),
-      };
-    });
     return EffectArray.flatMap(
-      EffectArray.reverse(EffectArray.filter(logged, ({ isBookmarked }) => isBookmarked)),
-      ({ change, commit, editing }): readonly BookmarkBeforeFetch[] => {
-        const above = EffectArray.flatMap(logged, ({ change: child, parents }) =>
-          parents.includes(commit) ? [child] : [],
-        );
+      EffectArray.reverse(output),
+      (line): readonly BookmarkBeforeFetch[] => {
+        const [commit, change = "", workingCopy] = EffectString.split(line, "\t");
         return EffectArray.map(
           EffectArray.filter(named, ([, { local }]) => local === commit),
           ([name, { origin }]) => ({
-            above,
             change,
-            editing,
+            editing: workingCopy === "true",
             local: commit,
             name,
             remote: origin,
@@ -79,8 +57,7 @@ export const bookmarksBeforeFetch = (
 /**
  * Returns the change's local commits. Leaves out the pushed commit, which the fetch can bring back,
  * and GitHub's copies, which can share the change id. With nothing else, returns the pushed commit
- * where the change still has it. With nothing at all, the fetch abandoned the change, as it does
- * where no GitHub branch contains it.
+ * where the change still has it. Returns nothing where the bookmark already was on GitHub's commit.
  */
 const localCommit = (change: string, remote: string, fetched: string) =>
   Effect.gen(function* () {
@@ -99,7 +76,7 @@ const localCommit = (change: string, remote: string, fetched: string) =>
  * and conflicts it where both sides changed.
  */
 export const combine = (
-  { above, change, editing, local: localBefore, name, remote }: BookmarkBeforeFetch,
+  { change, editing, local: localBefore, name, remote }: BookmarkBeforeFetch,
   fetched: string | undefined,
   // The changes to leave in place, as `Reconciliation.skipped` says.
   skipped: string,
@@ -112,18 +89,6 @@ export const combine = (
     }
     const [local, ...others] = yield* localCommit(change, remote, fetched);
     if (local === undefined) {
-      // Only the working copy kept the pushed commit, so the fetch abandoned it, moved the changes
-      // on it to its parent, off the stack, and started a new working copy there if it was one.
-      // GitHub's commit replaces it for both.
-      if (editing) {
-        yield* jj.run(["edit", fetched]);
-      }
-      // GitHub's own copies can carry the ids too, and are already on its commit.
-      const moved = `(${anyOf(EffectArray.map(above, (child) => changeRevset(child)))}) ~ (${skipped}) ~ children(${fetched})`;
-      if ((yield* commitsAt(moved)).length > 0) {
-        yield* jj.run(["rebase", "--source", moved, "--destination", fetched]);
-        yield* Console.error(`took GitHub's rewritten ${name}, and moved what was on it there`);
-      }
       return true;
     }
     if (others.length > 0) {

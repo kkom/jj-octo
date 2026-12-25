@@ -1,6 +1,5 @@
 import {
   Array as EffectArray,
-  Console,
   Effect,
   Record as EffectRecord,
   Schema,
@@ -12,16 +11,9 @@ import type { GitHubFailed } from "../../../clients/github/failure";
 import { Jj, type JjFailed } from "../../../clients/jj";
 import { PrDescriptions } from "../../../clients/pr-descriptions";
 import { bookmarkTargets } from "./bookmark-targets";
-import {
-  anyOf,
-  changeRevset,
-  changeIdsAt,
-  exactPattern,
-  lines,
-  STACK_ROOTS,
-  type StackChange,
-} from "./changes";
+import { anyOf, exactPattern, lines, STACK_ROOTS, type StackChange } from "./changes";
 import { type BookmarkBeforeFetch, combine, pushedOf } from "./combine";
+import { abandonDeleted, abandonMerged, moveOffMerged } from "./drop-changes";
 import { rebaseOntoTrunk } from "./rebase-onto-trunk";
 
 // A stack already on the trunk has nothing to rebase.
@@ -144,25 +136,6 @@ const forget = (present: readonly string[]) =>
     }
   });
 
-/** Abandons the merged changes, and returns the ids of the changes on them, which the rebase keeps. */
-const abandonMerged = (merged: readonly MergedChange[], skipped: string) =>
-  Effect.gen(function* () {
-    if (merged.length === 0) {
-      return [];
-    }
-    const jj = yield* Jj;
-    const mergedRevset = `(${anyOf(EffectArray.map(merged, ({ changeId }) => changeRevset(changeId)))}) & mutable() ~ (${skipped})`;
-    const required = yield* changeIdsAt(`(${mergedRevset}):: ~ (${mergedRevset})`);
-    yield* jj.run(["abandon", mergedRevset]);
-    yield* Console.error(
-      `abandoned the changes whose pull requests merged: ${EffectArray.join(
-        EffectArray.map(merged, ({ bookmark }) => bookmark),
-        ", ",
-      )}`,
-    );
-    return required;
-  });
-
 interface Reconciliation {
   /** The bookmarks to combine with their branches, as before the fetch. */
   readonly before: readonly BookmarkBeforeFetch[];
@@ -181,8 +154,8 @@ interface Reconciliation {
 }
 
 /**
- * Fetches, abandons the merged changes, combines each bookmark with its GitHub branch, and rebases
- * the stacks onto the trunk.
+ * Fetches, combines each bookmark with its GitHub branch, moves the changes on the merged ones onto
+ * the trunk, abandons the merged changes, and rebases the stacks onto the trunk.
  *
  * A squash merge adds the merged work to the trunk as a new commit, leaving the original change
  * under the rest of its stack. Rebased onto the trunk, it can conflict rather than come out empty.
@@ -202,7 +175,9 @@ export const reconcile = ({
 }: Reconciliation): Effect.Effect<void, JjFailed | NotCombined, Jj | PrDescriptions> =>
   Effect.gen(function* () {
     const jj = yield* Jj;
-    yield* jj.run(["git", "fetch", ...fetch]);
+    // Without the setting, the fetch abandons the commits of a branch deleted or rewritten on GitHub,
+    // and rebases the changes on them, as `moveOffMerged` says.
+    yield* jj.run(["git", "fetch", "--config", "git.abandon-unreachable-commits=false", ...fetch]);
     // Forgetting the merged bookmarks and abandoning their changes leaves the other bookmarks'
     // `origin` targets as the fetch left them, so `forget` and `combine` share this read.
     const fetched = yield* bookmarkTargets;
@@ -219,13 +194,16 @@ export const reconcile = ({
         (name) => fetched.has(name),
       ),
     );
-    const required = yield* abandonMerged(merged, skipped);
     const notCombined: string[] = [];
-    for (const bookmark of EffectArray.filter(before, ({ name }) => notMerged(merged)(name))) {
+    const unmerged = EffectArray.filter(before, ({ name }) => notMerged(merged)(name));
+    for (const bookmark of unmerged) {
       if (!(yield* combine(bookmark, fetched.get(bookmark.name)?.origin, skipped))) {
         notCombined.push(bookmark.name);
       }
     }
+    yield* moveOffMerged(merged, skipped);
+    const required = yield* abandonMerged(merged, skipped);
+    yield* abandonDeleted(unmerged, fetched, skipped);
     yield* rebaseOntoTrunk(
       `((${STACK_ROOTS_NOT_ON_TRUNK}) & ((${stacks}) | (::(${anyOf(mergedBranches)}) & ::visible_heads()))) ~ (${skipped})`,
       required,
