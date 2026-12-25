@@ -75,7 +75,7 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHubAB))("sync with other workspa
         const log = yield* repository.log;
         expect({ c: filesOfC, log }).toStrictEqual({
           c: ["a.txt", "base.txt"],
-          log: ["c [c]", "b [b]"],
+          log: ["b [b]", "c [c]"],
         });
       }));
 
@@ -90,7 +90,7 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHubAB))("sync with other workspa
         const log = yield* repository.log;
         expect({ b: filesOfB, log }).toStrictEqual({
           b: ["a.txt", "b.txt", "base.txt"],
-          log: ["c [c]", "b [b]"],
+          log: ["b [b]", "c [c]"],
         });
       }));
   });
