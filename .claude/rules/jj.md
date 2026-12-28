@@ -19,28 +19,28 @@ Each pull request is one change, amended in place for as long as it lives. A sta
 
 `jj help <command>` covers the flags.
 
-| Command | What it does |
-| --- | --- |
-| `jj new main -m "<message>"` | Starts a stack |
-| `jj bookmark create claude/<name> -r @` | Names the change's branch |
-| `jj new -m "<message>"` | Adds a change on top of the working copy |
-| `jj edit <change>` | Edits a change in place |
-| `jj describe -r <change> -m "<message>"` | Rewords a change |
-| `jj squash --from @ --into <change> <path>` | Moves edits into a change below |
-| `jj split -r <change> <path>...` | Splits a change, the named paths first |
-| `jj rebase -r <change> -B <other>` | Moves a change to just below another |
-| `jj abandon <change>` | Drops a change |
-| `jj log -r 'trunk()::'` | Shows the stacks |
-| `jj undo` | Undoes the last operation |
-| `jj gh doctor` | Checks the checkout's setup and says what fixes each problem |
-| `jj gh log` | Shows the stack's changes, pull requests and push state |
-| `jj gh links` | Prints the stack's pull requests as Markdown links with their state and size. `--copy` copies them |
-| `jj gh checks` | Shows the state of each pull request's required checks. Read CI's result here, not from GitHub's check run list |
-| `jj gh submit` | Rebases the stack onto the fetched trunk, then pushes it up to the working copy and opens or updates its pull requests as one GitHub stack. Fails before any push where the rebase would conflict |
-| `jj gh publish -r <change>` | Marks the drafts up to that change ready for review |
-| `jj gh merge -r <change>` | Merges the pull requests up to that change, then rebases the rest of its stack locally. `--cancel-pr-runs` cancels their runs |
-| `jj gh sync` | Rebases the stacks onto the fetched trunk and drops what merged. Skips the stacks that only other workspaces' working copies are on, unless you pass `--all-workspaces` |
-| `jj gh dissolve <stack>` | Dissolves a GitHub stack, leaving its pull requests open. Where `submit` fails because the pull requests are in several stacks, it names the commands to run: check what each stack holds first |
+| Command                                     | What it does                                                                                                                                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jj new main -m "<message>"`                | Starts a stack                                                                                                                                                                                    |
+| `jj bookmark create claude/<name> -r @`     | Names the change's branch                                                                                                                                                                         |
+| `jj new -m "<message>"`                     | Adds a change on top of the working copy                                                                                                                                                          |
+| `jj edit <change>`                          | Edits a change in place                                                                                                                                                                           |
+| `jj describe -r <change> -m "<message>"`    | Rewords a change                                                                                                                                                                                  |
+| `jj squash --from @ --into <change> <path>` | Moves edits into a change below                                                                                                                                                                   |
+| `jj split -r <change> <path>...`            | Splits a change, the named paths first                                                                                                                                                            |
+| `jj rebase -r <change> -B <other>`          | Moves a change to just below another                                                                                                                                                              |
+| `jj abandon <change>`                       | Drops a change                                                                                                                                                                                    |
+| `jj log -r 'trunk()::'`                     | Shows the stacks                                                                                                                                                                                  |
+| `jj undo`                                   | Undoes the last operation                                                                                                                                                                         |
+| `jj gh doctor`                              | Checks the checkout's setup and says what fixes each problem                                                                                                                                      |
+| `jj gh log`                                 | Shows the stack's changes, pull requests and push state                                                                                                                                           |
+| `jj gh links`                               | Prints the stack's pull requests as Markdown links with their state and size. `--copy` copies them                                                                                                |
+| `jj gh checks`                              | Shows the state of each pull request's required checks. Read CI's result here, not from GitHub's check run list                                                                                   |
+| `jj gh submit`                              | Rebases the stack onto the fetched trunk, then pushes it up to the working copy and opens or updates its pull requests as one GitHub stack. Fails before any push where the rebase would conflict |
+| `jj gh publish -r <change>`                 | Marks the drafts up to that change ready for review                                                                                                                                               |
+| `jj gh merge -r <change>`                   | Merges the pull requests up to that change, then rebases the rest of its stack locally. `--cancel-pr-runs` cancels their runs                                                                     |
+| `jj gh sync`                                | Rebases the stacks onto the fetched trunk and drops what merged. Skips the stacks that only other workspaces' working copies are on, unless you pass `--all-workspaces`                           |
+| `jj gh dissolve <stack>`                    | Dissolves a GitHub stack, leaving its pull requests open. Where `submit` fails because the pull requests are in several stacks, it names the commands to run: check what each stack holds first   |
 
 ## Building and changing a stack
 
