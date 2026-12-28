@@ -74,6 +74,19 @@ That's because a matcher accepts some wrong values.
 - ✅ `requestId: expect.stringMatching(UUID)`, where the code generates the id internally
 - ✅ `assert event == {"id": IsUUID, "sent_at": IsNow(tz="UTC")}`, with dirty-equals in Python
 
+## Find what a test covers through the code's own imports
+
+Where a test covers every item of some kind, such as each declared action, find the items through the modules the code imports, or through a registry the declarations record into as they load. ❌ Don't load source files with a glob, or use a namespace import's object whole.
+
+That's because an unused-export check, such as knip, counts a glob import or a namespace used whole as a use of every export it reaches, so it reports none of them unused.
+
+- ❌ `import.meta.glob("./db/**/*.ts", { eager: true })`, to find each declared wait
+- ✅ Each declaration records its wait on its table, and the test imports the worker and reads the record
+- ❌ `Object.values(Actions)`, after `import * as Actions from "./actions"`
+- ✅ `Actions.CreateBase`, `const { CreateBase } = Actions`, or a list the module exports as its specification
+
+A glob that reads files as text hides no export.
+
 ## Disable a lint ban only for a deliberate use
 
 Where a test needs a matcher or mocking API that `.oxlintrc.jsonc` bans, disable the rule on that line and say why.
