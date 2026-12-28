@@ -60,6 +60,10 @@
     "no-restricted-properties": [
       "error",
       {
+        "message": "Compare with toStrictEqual, which also checks undefined fields and class types (testing.md).",
+        "property": "toEqual",
+      },
+      {
         "message": "Compare the whole value with toStrictEqual, and match only the fields that vary (testing.md).",
         "property": "toMatchObject",
       },
@@ -70,10 +74,6 @@
       {
         "message": "Compare the whole value with toStrictEqual, and match only the fields that vary (testing.md).",
         "property": "arrayContaining",
-      },
-      {
-        "message": "Compare with toStrictEqual, which also checks undefined fields and class types (testing.md).",
-        "property": "toEqual",
       },
       {
         "message": "Assert on what a fake recorded, such as the messages a fake mailer kept (testing.md).",
