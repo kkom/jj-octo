@@ -1,6 +1,5 @@
 {
-  // oxfmt would realign the rules' Markdown, and `check:codegen` compares the generated GraphQL
-  // types byte for byte.
-  "ignorePatterns": [".claude/", "src/clients/github/graphql/"],
+  // `check:codegen` compares the generated GraphQL types byte for byte.
+  "ignorePatterns": ["src/clients/github/graphql/"],
   "sortImports": {},
 }

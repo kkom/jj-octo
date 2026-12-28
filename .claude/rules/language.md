@@ -22,7 +22,7 @@ Above all: active voice, present tense, second person, sentence-case headings, a
 
 ## Apply Zinsser's four principles
 
-From *On Writing Well*: clarity, simplicity, brevity and humanity. Cut background, hedging, repetition and closing summaries, and write as you'd explain it to a colleague.
+From _On Writing Well_: clarity, simplicity, brevity and humanity. Cut background, hedging, repetition and closing summaries, and write as you'd explain it to a colleague.
 
 - ❌ "It's worth noting that, in order to ensure robust and seamless rate limiting, we leverage Valkey."
 - ✅ "The rate limiter stores its counters in Valkey."
