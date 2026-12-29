@@ -10,7 +10,7 @@ import {
   setUpPullRequestsAB,
 } from "../../../testing/fake-github";
 import { layer } from "../../../testing/it-effect";
-import { openPullRequestsAB, stackOf } from "../../../testing/pull-requests";
+import { openPullRequest, openPullRequestsAB, stackOf } from "../../../testing/pull-requests";
 import { ScratchRepository, scratchRepository } from "../../../testing/scratch-repository";
 import { submitting } from "../../../testing/submit";
 import { NotAStack } from "./changes";
@@ -49,6 +49,17 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("submit", (it) => {
         calls: [],
         failure: NotAStack.make({ message: `resolve the conflicts first:\n${labels}` }),
       });
+    }));
+
+  it("takes a description that starts with a hyphen from GitHub", () =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      yield* repository.stack("a");
+      yield* repository.jj("git", "push", "--all");
+      yield* setUpGitHub({ open: { a: openPullRequest("main", 1, "- a better") } });
+      yield* submitting();
+      const described = yield* repository.description("a");
+      expect(described).toBe("- a better");
     }));
 
   it("pushes the bookmarks, opens the missing pull requests and registers a new stack", () =>
