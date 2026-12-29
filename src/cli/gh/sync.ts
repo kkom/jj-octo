@@ -7,7 +7,7 @@ import type { Jj, JjFailed } from "../../clients/jj";
 import type { PrDescriptions } from "../../clients/pr-descriptions";
 import { asUserError, provideGitHubFromOrigin, withHelp } from "../command";
 import { bookmarkTargets } from "./stack/bookmark-targets";
-import { changesIn, logLines, SCRATCH } from "./stack/changes";
+import { changesIn, logLines, parseString, SCRATCH } from "./stack/changes";
 import { bookmarksBeforeFetch, pushedOf } from "./stack/combine";
 import {
   fetchBranches,
@@ -23,8 +23,8 @@ import { checkedTrunk } from "./stack/trunk";
 const syncedBranches = (skipped: string) =>
   logLines(
     `(mutable() & ${ORIGIN_BRANCHES}) ~ (${skipped})`,
-    String.raw`remote_bookmarks.filter(|b| b.remote() == "origin").map(|b| b.name() ++ "\n").join("")`,
-  );
+    String.raw`remote_bookmarks.filter(|b| b.remote() == "origin").map(|b| json(b.name()) ++ "\n").join("")`,
+  ).pipe(Effect.map((names) => EffectArray.map(names, (name) => parseString(name))));
 
 const notSynced = (skipped: string) =>
   changesIn(`(${STACK_ROOTS_NOT_ON_TRUNK}) & (${skipped}) ~ ${SCRATCH}`);

@@ -24,6 +24,7 @@ import {
   lines,
   loggedChanges,
   logLines,
+  parseStrings,
   SCRATCH,
   stackRevset,
 } from "./changes";
@@ -129,7 +130,7 @@ export const reconcileStack = (
       [
         logLines(
           `(${whole}) | (working_copies() & children(${whole}))`,
-          String.raw`change_id ++ "\t" ++ self.contained_in(${formatJson(whole)}) ++ "\t" ++ local_bookmarks.map(|b| b.name()).join(" ") ++ "\n"`,
+          String.raw`change_id ++ "\t" ++ self.contained_in(${formatJson(whole)}) ++ "\t" ++ json(local_bookmarks.map(|b| b.name())) ++ "\n"`,
           { ignoreWorkingCopy: true },
         ),
         stacksOtherThan(revision),
@@ -137,11 +138,11 @@ export const reconcileStack = (
       { concurrency: "unbounded" },
     );
     const logged = EffectArray.map(output, (line) => {
-      const [change, inStack, names = ""] = EffectString.split(line, "\t");
+      const [change, inStack, names = "[]"] = EffectString.split(line, "\t");
       return {
         change,
         inStack: inStack === "true",
-        names: names === "" ? [] : EffectString.split(names, " "),
+        names: parseStrings(names),
       };
     });
     const bookmarks = EffectArray.flatMap(logged, ({ inStack, names }) => (inStack ? names : []));

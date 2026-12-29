@@ -11,7 +11,8 @@ import {
   String as EffectString,
 } from "effect";
 
-import { lines } from "../cli/gh/stack/changes";
+import { exactPattern, lines } from "../cli/gh/stack/changes";
+import { formatJson } from "../json";
 import { copyRepository, scratchCopyOf } from "./repository-copies";
 import {
   clientsIn,
@@ -154,7 +155,7 @@ const open = (root: string): Effect.Effect<ScratchRepository["Service"], never, 
         "-r",
         'trunk().. ~ description(exact:"")',
         "-T",
-        String.raw`description.first_line() ++ " [" ++ local_bookmarks.map(|b| b.name()).join(",") ++ "]\n"`,
+        String.raw`description.first_line() ++ " [" ++ local_bookmarks.map(|b| stringify(b.name())).join(",") ++ "]\n"`,
       ).pipe(Effect.map(lines)),
       origin,
       printed: Ref.get(printed),
@@ -167,9 +168,9 @@ const open = (root: string): Effect.Effect<ScratchRepository["Service"], never, 
             () => "main",
             (parent, name) =>
               Effect.gen(function* () {
-                yield* jj("new", parent, "-m", name);
+                yield* jj("new", formatJson(parent), "-m", name);
                 yield* writeIn(repository, `${name}.txt`, `${name}\n`);
-                yield* jj("bookmark", "create", name, "-r", "@");
+                yield* jj("bookmark", "create", formatJson(name), "-r", "@");
                 return name;
               }),
           );
@@ -266,7 +267,7 @@ const pushedStackWithoutClients = (
         yield* built.jj(
           "git",
           "push",
-          ...EffectArray.flatMap(names, (name) => ["--bookmark", name]),
+          ...EffectArray.flatMap(names, (name) => ["--bookmark", exactPattern(name)]),
         );
       }),
     ).pipe(Effect.flatMap(scratchCopyOf), Effect.flatMap(open)),

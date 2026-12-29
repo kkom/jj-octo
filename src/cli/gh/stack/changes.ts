@@ -43,13 +43,20 @@ export const bookmarkRevset = (bookmark: string): string => `bookmarks(${exactPa
 export const lines = (output: string): readonly string[] =>
   EffectArray.filter(EffectString.split(output, "\n"), (line) => line !== "");
 
-const decodeJson = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Unknown));
+const decodeString = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.String));
+const decodeStrings = Schema.decodeUnknownResult(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
 
-/** A description a template printed with `escape_json()`. */
-export const parseDescription = (json: string): string => {
-  const parsed = Result.getOrThrow(decodeJson(json));
-  return typeof parsed === "string" ? parsed : "";
-};
+// A template prints a bookmark name in quotes where a revset would need them, as around
+// parentheses. So templates print names as JSON, which these two read back exactly.
+
+/** A string a template printed with `json()` or `escape_json()`. */
+export const parseString = (json: string): string => Result.getOrThrow(decodeString(json));
+
+/** A list of strings a template printed with `json()`. */
+export const parseStrings = (json: string): readonly string[] =>
+  Result.getOrThrow(decodeStrings(json));
 
 export interface ReadLogOptions {
   /** The operation to read the repository at, such as one `Jj.dryRun` returned. */
@@ -105,9 +112,9 @@ export const bookmarksAt = (revset: string): Effect.Effect<readonly string[], Jj
     const jj = yield* Jj;
     // `jj bookmark list` also prints a bookmark's remote copy where it points elsewhere, as a
     // merged branch's does, so the template keeps only the local one.
-    const template = String.raw`if(!remote, name ++ "\n")`;
+    const template = String.raw`if(!remote, json(name) ++ "\n")`;
     const listed = yield* jj.read(["bookmark", "list", "-r", revset, "-T", template]);
-    return lines(listed);
+    return EffectArray.map(lines(listed), (name) => parseString(name));
   });
 
 export const CONFLICTED = "conflicted";
@@ -137,11 +144,13 @@ export const pushedState = (
 };
 
 export interface LoggedChange {
-  /** Local bookmark names, a conflicted one ending in `?`. */
+  /** Local bookmark names. */
   readonly bookmarks: readonly string[];
   readonly changeId: string;
   readonly commitId: string;
   readonly conflict: boolean;
+  /** Those of `bookmarks` that point at several changes. */
+  readonly conflictedBookmarks: readonly string[];
   readonly description: string;
   /** Whether another visible commit has its change id. */
   readonly divergent: boolean;
@@ -150,8 +159,9 @@ export interface LoggedChange {
   readonly parents: readonly string[];
 }
 
-// One line per change. The description is JSON, so a tab or newline in it can't split a field.
-const CHANGE = String.raw`change_id.shortest(8) ++ "\t" ++ change_id ++ "\t" ++ commit_id ++ "\t" ++ parents.map(|p| p.commit_id()).join(",") ++ "\t" ++ conflict ++ "\t" ++ divergent ++ "\t" ++ local_bookmarks.map(|b| b.name() ++ if(b.conflict(), "?")).join(" ") ++ "\t" ++ description.escape_json() ++ "\n"`;
+// One line per change. The names and the description are JSON, so a tab or newline in one can't
+// split a field.
+const CHANGE = String.raw`change_id.shortest(8) ++ "\t" ++ change_id ++ "\t" ++ commit_id ++ "\t" ++ parents.map(|p| p.commit_id()).join(",") ++ "\t" ++ conflict ++ "\t" ++ divergent ++ "\t" ++ json(local_bookmarks.map(|b| b.name())) ++ "\t" ++ json(local_bookmarks.filter(|b| b.conflict()).map(|b| b.name())) ++ "\t" ++ description.escape_json() ++ "\n"`;
 
 export const loggedChanges = (
   revset: string,
@@ -167,15 +177,17 @@ export const loggedChanges = (
           parents = "",
           conflict,
           divergent,
-          bookmarks = "",
+          bookmarks = "[]",
+          conflictedBookmarks = "[]",
           json = '""',
         ] = EffectString.split(line, "\t");
-        const description = parseDescription(json);
+        const description = parseString(json);
         return {
-          bookmarks: bookmarks === "" ? [] : EffectString.split(bookmarks, " "),
+          bookmarks: parseStrings(bookmarks),
           changeId,
           commitId,
           conflict: conflict === "true",
+          conflictedBookmarks: parseStrings(conflictedBookmarks),
           description,
           divergent: divergent === "true",
           label: `${shortId} ${EffectArray.headNonEmpty(EffectString.split(description, "\n"))}`,
