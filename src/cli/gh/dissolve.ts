@@ -41,7 +41,7 @@ export const dissolveCommand = Command.make(
   provideGitHubFromOrigin,
   withHelp(
     "Dissolve a GitHub stack, leaving its pull requests open",
-    "Each pull request keeps its base.",
+    "Each pull request keeps its base. GitHub turns auto-merge off for each one.",
     "Where a jj stack's pull requests are in several GitHub stacks, `submit` fails and names this command for the ones to dissolve. Check a stack's contents on GitHub before dissolving it.",
   ),
 );
