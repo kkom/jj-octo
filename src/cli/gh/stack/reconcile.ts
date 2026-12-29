@@ -11,7 +11,7 @@ import type { GitHubFailed } from "../../../clients/github/failure";
 import { Jj, type JjFailed } from "../../../clients/jj";
 import { PrDescriptions } from "../../../clients/pr-descriptions";
 import { bookmarkTargets } from "./bookmark-targets";
-import { anyOf, exactPattern, lines, STACK_ROOTS, type StackChange } from "./changes";
+import { anyOf, exactPattern, lines, parseString, STACK_ROOTS, type StackChange } from "./changes";
 import { type BookmarkBeforeFetch, combine, pushedOf } from "./combine";
 import { abandonDeleted, abandonMerged, moveOffMerged } from "./drop-changes";
 import { rebaseOntoTrunk } from "./rebase-onto-trunk";
@@ -110,11 +110,11 @@ const localBookmarks = Effect.gen(function* () {
     "bookmark",
     "list",
     "-T",
-    String.raw`if(!remote && present, name ++ "\t" ++ added_targets.any(|c| c.contained_in("::trunk()")) ++ "\n")`,
+    String.raw`if(!remote && present, json(name) ++ "\t" ++ added_targets.any(|c| c.contained_in("::trunk()")) ++ "\n")`,
   ]);
   return EffectArray.map(lines(listed), (line) => {
     const [name, onTrunk] = EffectString.split(line, "\t");
-    return { name, onTrunk: onTrunk === "true" };
+    return { name: parseString(name), onTrunk: onTrunk === "true" };
   });
 });
 

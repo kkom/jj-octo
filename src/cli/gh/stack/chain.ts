@@ -1,4 +1,4 @@
-import { Array as EffectArray, Effect, Option, String as EffectString } from "effect";
+import { Array as EffectArray, Effect, Option } from "effect";
 
 import type { Jj, JjFailed } from "../../../clients/jj";
 import {
@@ -130,11 +130,9 @@ const chainOf = (
         labels(unnamed),
       );
     }
-    const conflicted = EffectArray.flatMap(changes, ({ bookmarks }) =>
-      EffectArray.map(
-        EffectArray.filter(bookmarks, (name) => EffectString.endsWith("?")(name)),
-        (name) => EffectString.slice(0, -1)(name),
-      ),
+    const conflicted = EffectArray.flatMap(
+      changes,
+      ({ conflictedBookmarks }) => conflictedBookmarks,
     );
     if (conflicted.length > 0) {
       return yield* notAStack(

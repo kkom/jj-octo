@@ -1,6 +1,7 @@
 import { Array as EffectArray, Console, Effect, String as EffectString } from "effect";
 
 import { Jj, type JjFailed } from "../../../clients/jj";
+import { formatJson } from "../../../json";
 import type { BookmarkTargets } from "./bookmark-targets";
 import { bookmarkRevset, changeRevset, commitsAt, logLines } from "./changes";
 
@@ -94,7 +95,15 @@ export const combine = (
     if (others.length > 0) {
       return false;
     }
-    const keepLocal = jj.run(["bookmark", "set", name, "-r", local, "--allow-backwards"]);
+    // Jj parses this name as a revset symbol, which can be a string, and not as a string pattern.
+    const keepLocal = jj.run([
+      "bookmark",
+      "set",
+      formatJson(name),
+      "-r",
+      local,
+      "--allow-backwards",
+    ]);
     // GitHub's commits the local change now replaces, which would otherwise show as a second copy.
     // What another bookmark holds above the pushed commit stays, such as GitHub's rewrite of the
     // branch below, where the fetch moved that bookmark.

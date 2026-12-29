@@ -27,6 +27,15 @@ layer(scratchRepository)("stackChanges", (it) => {
       ]);
     }));
 
+  it("reads bookmark names as they are where jj prints them in quotes", () =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      const names = ["a-(python)", "b's", 'c "d"\te'];
+      yield* repository.stack(...names);
+      const stack = yield* stackChanges("@");
+      expect(EffectArray.map(stack, ({ bookmark }) => bookmark)).toStrictEqual(names);
+    }));
+
   it("reads a change with conflicts as part of the stack, and says it has them", () =>
     Effect.gen(function* () {
       const repository = yield* ScratchRepository;

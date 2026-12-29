@@ -12,7 +12,7 @@ import { Git, type GitFailed } from "../../../clients/git";
 import type { PullRequest } from "../../../clients/github/types";
 import { Jj, type JjFailed } from "../../../clients/jj";
 import { PrDescriptions } from "../../../clients/pr-descriptions";
-import { bookmarkRevset, lines, parseDescription, readLog, type StackChange } from "./changes";
+import { bookmarkRevset, lines, parseString, readLog, type StackChange } from "./changes";
 import {
   agreedDescription,
   descriptionFrom,
@@ -56,7 +56,7 @@ export const descriptionsOf = (
             new Map(
               EffectArray.map(lines(output), (line): [string, string] => {
                 const [commit, json = '""'] = EffectString.split(line, "\t");
-                return [commit, parseDescription(json)];
+                return [commit, parseString(json)];
               }),
             ),
         ),
@@ -98,7 +98,7 @@ const ownHistory = (
         ? [
             {
               commit,
-              description: parseDescription(json),
+              description: parseString(json),
               isImported,
               predecessors: predecessors === "" ? [] : EffectString.split(predecessors, ","),
             },

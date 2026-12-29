@@ -1,7 +1,7 @@
 import { Effect, String as EffectString } from "effect";
 
 import { Jj, type JjFailed } from "../../../clients/jj";
-import { lines } from "./changes";
+import { lines, parseString } from "./changes";
 
 /** Where a bookmark points: locally, and on `origin` as of the last fetch or push. */
 export interface BookmarkTarget {
@@ -20,11 +20,12 @@ export type BookmarkTargets = ReadonlyMap<string, BookmarkTarget>;
 export const bookmarkTargets: Effect.Effect<BookmarkTargets, JjFailed, Jj> = Effect.gen(
   function* () {
     const jj = yield* Jj;
-    const template = String.raw`name ++ "\t" ++ remote ++ "\t" ++ tracked ++ "\t" ++ present ++ "\t" ++ if(normal_target, normal_target.commit_id() ++ "\t" ++ normal_target.change_id()) ++ "\n"`;
+    const template = String.raw`json(name) ++ "\t" ++ remote ++ "\t" ++ tracked ++ "\t" ++ present ++ "\t" ++ if(normal_target, normal_target.commit_id() ++ "\t" ++ normal_target.change_id()) ++ "\n"`;
     const targets = new Map<string, BookmarkTarget>();
     const listed = yield* jj.read(["bookmark", "list", "--all-remotes", "-T", template]);
     for (const line of lines(listed)) {
-      const [name, remote, tracked, present, commit, change] = EffectString.split(line, "\t");
+      const [json, remote, tracked, present, commit, change] = EffectString.split(line, "\t");
+      const name = parseString(json);
       const known = targets.get(name) ?? {
         deleted: false,
         local: undefined,
