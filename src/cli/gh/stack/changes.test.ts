@@ -137,7 +137,7 @@ layer(scratchRepository)("stackChanges", (it) => {
         yield* repository.jj("bookmark", "delete", "b");
         yield* failsWith(
           "a",
-          "`a` is immutable, since untracked remote bookmarks are on it or above it: b@origin; run `jj bookmark track b@origin`",
+          "`a` is immutable, since untracked remote bookmarks are on it or above it: b@origin; run `jj bookmark track b --remote origin`",
         );
       }));
 

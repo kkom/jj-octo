@@ -1,4 +1,11 @@
-import { Array as EffectArray, Effect, Option } from "effect";
+import {
+  Array as EffectArray,
+  Effect,
+  Option,
+  Record as EffectRecord,
+  String as EffectString,
+} from "effect";
+import { CommandLine } from "effect/process";
 
 import type { Jj, JjFailed } from "../../../clients/jj";
 import {
@@ -24,13 +31,40 @@ const labels = (changes: readonly { readonly label: string }[]): readonly string
 // Each read here follows one that snapshotted the working copy.
 const AFTER_SNAPSHOT = { ignoreWorkingCopy: true };
 
-const UNTRACKED = String.raw`remote_bookmarks.filter(|b| !b.tracked()).map(|b| b.name() ++ "@" ++ b.remote() ++ "\n").join("")`;
+interface UntrackedBookmark {
+  readonly name: string;
+  readonly remote: string;
+}
+
+// As revset symbols, which jj's templates print names as, and which `jj bookmark track` accepts.
+const UNTRACKED = String.raw`remote_bookmarks.filter(|b| !b.tracked()).map(|b| b.name() ++ "\t" ++ b.remote() ++ "\n").join("")`;
 
 const untrackedAbove = (revset: string) =>
-  logLines(`(${revset}):: & immutable_heads()`, UNTRACKED, AFTER_SNAPSHOT);
+  Effect.map(
+    logLines(`(${revset}):: & immutable_heads()`, UNTRACKED, AFTER_SNAPSHOT),
+    EffectArray.map((line): UntrackedBookmark => {
+      const [name, remote = ""] = EffectString.split(line, "\t");
+      return { name, remote };
+    }),
+  );
 
-const madeImmutable = (subject: string, untracked: readonly string[]): string =>
-  `${subject} is immutable, since untracked remote bookmarks are on it or above it: ${EffectArray.join(untracked, ", ")}; run \`jj bookmark track ${EffectArray.join(untracked, " ")}\``;
+const madeImmutable = (subject: string, untracked: readonly UntrackedBookmark[]): string => {
+  const named = EffectArray.map(untracked, ({ name, remote }) => `${name}@${remote}`);
+  // Jj 0.41 and 0.42 don't find a quoted name in `<name>@<remote>`.
+  const commands = EffectArray.map(
+    EffectRecord.toEntries(EffectArray.groupBy(untracked, ({ remote }) => remote)),
+    ([remote, found]) =>
+      CommandLine.display([
+        "jj",
+        "bookmark",
+        "track",
+        ...EffectArray.map(found, ({ name }) => name),
+        "--remote",
+        remote,
+      ]),
+  );
+  return `${subject} is immutable, since untracked remote bookmarks are on it or above it: ${EffectArray.join(named, ", ")}; run \`${EffectArray.join(commands, " && ")}\``;
+};
 
 /** Why the revision, read as `revset`, is immutable, or none where it isn't. */
 export const whyImmutable = (
