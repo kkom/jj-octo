@@ -18,12 +18,7 @@ import {
   type NotAStack,
   type StackChange,
 } from "./changes";
-import {
-  type DescriptionConflict,
-  descriptionsOf,
-  syncDescription,
-  type SyncedDescription,
-} from "./descriptions";
+import { type DescriptionConflict, descriptionsOf, syncDescription } from "./descriptions";
 import { basesFor, mustDissolve, titleAndBody } from "./plan";
 import type { NotCombined } from "./reconcile";
 import { register, type SeveralStacks, stackContaining } from "./stacks";
@@ -39,13 +34,18 @@ interface PushOptions {
    */
   readonly draft: boolean;
   readonly overwriteDescriptions: boolean;
-  /** `bookmarkTargets`, read after the repository's last change. */
-  readonly targets: BookmarkTargets;
 }
 
 interface SyncedPullRequest {
   readonly pullRequest: PullRequest;
-  readonly synced: SyncedDescription;
+  /** The change's description, where GitHub lacks it. */
+  readonly unsent: Option.Option<string>;
+}
+
+interface SyncedChange {
+  readonly base: string;
+  readonly change: StackChange;
+  readonly open: Option.Option<SyncedPullRequest>;
 }
 
 export type PushFailed =
@@ -59,16 +59,51 @@ export type PushFailed =
 
 export type SubmitFailed = BranchesDeleted | ConflictsWithTrunk | NotCombined | PushFailed;
 
+/** Records an agreed description, for the commit that its bookmark has in `targets`. */
+const recordAgreed = (
+  targets: BookmarkTargets,
+  agreed: {
+    readonly bookmark: string;
+    readonly description: string;
+    readonly pullRequest: PullRequestNumber;
+  },
+) =>
+  PrDescriptions.use((records) =>
+    records.write({ ...agreed, commit: targets.get(agreed.bookmark)?.local ?? "" }),
+  );
+
+/**
+ * Updates the open pull requests whose description GitHub lacks. Records each one at once, so
+ * where the submit then fails, the next one doesn't take the text on GitHub for an edit made there.
+ */
+const sendDescriptions = (changes: readonly SyncedChange[], targets: BookmarkTargets) =>
+  Effect.gen(function* () {
+    const github = yield* GitHub;
+    for (const { change, open } of changes) {
+      if (Option.isSome(open) && Option.isSome(open.value.unsent)) {
+        const { number } = open.value.pullRequest;
+        const { value: description } = open.value.unsent;
+        yield* github.setDescription(number, titleAndBody(description));
+        yield* Console.error(`updated the description of #${number}`);
+        yield* recordAgreed(targets, {
+          bookmark: change.bookmark,
+          description,
+          pullRequest: number,
+        });
+      }
+    }
+  });
+
 export const push = (
   stack: readonly StackChange[],
-  { draft, overwriteDescriptions, targets, trunk }: PushOptions,
+  { draft, overwriteDescriptions, trunk }: PushOptions,
 ): Effect.Effect<void, PushFailed, Git | GitHub | Jj | PrDescriptions> =>
   Effect.gen(function* () {
     const github = yield* GitHub;
     const jj = yield* Jj;
-    const records = yield* PrDescriptions;
     const bookmarks = EffectArray.map(stack, ({ bookmark }) => bookmark);
     const bases = basesFor(bookmarks, trunk);
+    const targets = yield* bookmarkTargets;
     // `jj config list` doesn't snapshot the working copy, so it can run beside `jj log`.
     const [found, pushedDescriptions, ignoreClaudeCodeFooter] = yield* Effect.all(
       [
@@ -99,7 +134,7 @@ export const push = (
 
     // Before anything changes on GitHub, so a description conflict stops the whole submit. One at a
     // time, since rewording a change rewrites those above it.
-    const changes = [];
+    const changes: SyncedChange[] = [];
     for (const { base, change, pullRequest } of found) {
       const pushed = targets.get(change.bookmark)?.origin;
       const options = {
@@ -116,7 +151,7 @@ export const push = (
           ? Option.none<SyncedPullRequest>()
           : Option.some({
               pullRequest: pullRequest.value,
-              synced: yield* syncDescription(change, pullRequest.value, options),
+              unsent: yield* syncDescription(change, pullRequest.value, options),
             }),
       });
     }
@@ -131,6 +166,12 @@ export const push = (
       }),
       [...targets],
     );
+
+    // Read again, since syncing descriptions rewrites changes.
+    const syncedTargets = yield* bookmarkTargets;
+    // Before the push, which starts workflows at once: their events hold the description GitHub has
+    // by then.
+    yield* sendDescriptions(changes, syncedTargets);
 
     // Dissolves a stack that `mustDissolve` says doesn't fit.
     const moving = EffectArray.flatMap(changes, ({ base, open }) =>
@@ -169,15 +210,6 @@ export const push = (
       "push",
       ...EffectArray.flatMap(bookmarks, (bookmark) => ["--bookmark", exactPattern(bookmark)]),
     ]);
-    // The pushed commits, which the records are agreed for.
-    const pushedTargets = yield* bookmarkTargets;
-    const record = (bookmark: string, description: string, pullRequest: PullRequestNumber) =>
-      records.write({
-        bookmark,
-        commit: pushedTargets.get(bookmark)?.local ?? "",
-        description,
-        pullRequest,
-      });
 
     const numbers = [];
     const drafts = [];
@@ -190,23 +222,19 @@ export const push = (
           head: change.bookmark,
         });
         yield* Console.error(`opened #${created} for ${change.bookmark}`);
-        yield* record(change.bookmark, change.description, created);
+        yield* recordAgreed(syncedTargets, {
+          bookmark: change.bookmark,
+          description: change.description,
+          pullRequest: created,
+        });
         numbers.push(created);
       } else {
-        const {
-          pullRequest: { number },
-          synced: { send, text },
-        } = open.value;
+        const { draft: isDraft, number } = open.value.pullRequest;
         if (moved.has(number) && base !== trunk) {
           yield* github.setBase(number, base);
         }
-        if (send) {
-          yield* github.setDescription(number, titleAndBody(text));
-          yield* Console.error(`updated the description of #${number}`);
-        }
-        yield* record(change.bookmark, text, number);
         numbers.push(number);
-        if (open.value.pullRequest.draft) {
+        if (isDraft) {
           drafts.push(number);
         }
       }
@@ -224,7 +252,7 @@ export const push = (
 
 export const submit = (
   revision: string,
-  options: Omit<PushOptions, "targets" | "trunk">,
+  options: Omit<PushOptions, "trunk">,
 ): Effect.Effect<void, SubmitFailed, Git | GitHub | Jj | PrDescriptions> =>
   Effect.gen(function* () {
     // Read first, so a non-stack fails before the sync rewrites anything.
@@ -244,6 +272,5 @@ export const submit = (
     const synced = yield* downstackChanges(bookmarkRevset(top.value.bookmark)).pipe(
       Effect.flatMap(withoutConflicts),
     );
-    const syncedTargets = yield* bookmarkTargets;
-    yield* push(synced, { ...options, targets: syncedTargets, trunk });
+    yield* push(synced, { ...options, trunk });
   });

@@ -3,11 +3,12 @@ import { describe, expect } from "bun:test";
 import { Array as EffectArray, Effect, Layer } from "effect";
 
 import { JjFailed } from "../../../clients/jj";
+import { rejectingPushes } from "../../../testing/branch-changes";
 import { withEnvironment } from "../../../testing/environment";
 import { fakeGitHub, gitHubCalls, setUpPullRequestsABWithA } from "../../../testing/fake-github";
 import { layer } from "../../../testing/it-effect";
 import { pushedStack, ScratchRepository } from "../../../testing/scratch-repository";
-import { describeAInParagraphs, submitting } from "../../../testing/submit";
+import { describeAInParagraphs, failureOf, submitting } from "../../../testing/submit";
 import { DescriptionConflict } from "./descriptions";
 
 layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("submit", (it) => {
@@ -21,6 +22,21 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("submit", (it) => {
         yield* submitting();
         const calls = yield* gitHubCalls;
         expect(calls).toStrictEqual(["describe #1 as a better"]);
+      }));
+
+    it("sends a description before it pushes, so the workflows that the push starts read it", () =>
+      Effect.gen(function* () {
+        const repository = yield* ScratchRepository;
+        yield* describeAInParagraphs;
+        yield* repository.jj("describe", "-r", "a", "-m", "a better\n\nfirst\n\nsecond");
+        yield* setUpPullRequestsABWithA("a", "first\n\nsecond");
+        const before = yield* repository.branches;
+        yield* rejectingPushes("a", failureOf());
+        const after = yield* repository.branches;
+        expect({ branch: after["a"], calls: yield* gitHubCalls }).toStrictEqual({
+          branch: before["a"],
+          calls: ["describe #1 as a better"],
+        });
       }));
 
     it("sends a description changed locally and pushed without submit", () =>
