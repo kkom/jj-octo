@@ -36,10 +36,16 @@ export interface FakeGitHubOptions<R = never> {
   readonly checks?: Readonly<Record<string, readonly Check[]>>;
   /** GitHub answers 403 to a comment where the token can't write to issues. */
   readonly commentForbidden?: boolean;
+  /** GitHub answers 403 to closing a pull request where the token can't write to them. */
+  readonly closeForbidden?: boolean;
+  /** GitHub answers 403 to opening a pull request where the token can't write to them. */
+  readonly createForbidden?: boolean;
   /** What GitHub does to the repository when it merges, since the fake has no repository. */
   readonly onMerge?: (pullRequest: PullRequestNumber) => Effect.Effect<void, never, R>;
   /** The branch's pull requests in any state, newest first, after those `recordMerge` recorded. */
   readonly pullRequestsFrom?: (branch: string) => readonly ListedPullRequest[];
+  /** The pull requests queued for merge, which GitHub keeps in a stack that it dissolves. */
+  readonly queued?: readonly PullRequestNumber[];
   /** The checks each branch requires. A branch not named here doesn't exist. */
   readonly required?: Readonly<Record<string, RequiredChecks>>;
   /** Each commit's workflow runs, on any branch. */

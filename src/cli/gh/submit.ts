@@ -33,6 +33,7 @@ export const submitCommand = Command.make(
     "Stops before changing anything where a submitted change's branch was deleted on GitHub and the change doesn't count as merged: no pull request from it merged, another commit merged, or you edited it since. It says how to push the change again or drop it.",
     "Fails before any push where the rebase would conflict, including in a change above the one submitted. It leaves the stack in place, unless some of it merged: then it rebases the rest even so, recording the conflicts.",
     "Registers the pull requests as one GitHub stack, unless there is only one. After a reorder, insertion or dropped change, it dissolves the GitHub stack and registers it again under a new number. The pull requests stay open, including that of a change moved out of the stack.",
+    "Turns auto-merge off while it changes a stack, since GitHub lets no pull request with auto-merge into one, then on again with the same merge method and GitHub's default commit message. Leaves it off above a pull request that had it off, since it would merge that one too. In a Claude Code cloud session (`CLAUDE_CODE_REMOTE` is `true`), leaves it off in every stack, since the GitHub proxy can't turn it on there. Prints each pull request where it's still off.",
     "Closes the pull request of each change you abandoned in this repository, and comments why. It does this before it changes the stack, and only where the pull requests are in a GitHub stack.",
   ),
 );

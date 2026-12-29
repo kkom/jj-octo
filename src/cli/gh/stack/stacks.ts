@@ -2,13 +2,21 @@ import { Array as EffectArray, Console, Effect, Equal, Match, Option, Schema } f
 
 import { GitHub } from "../../../clients/github/client";
 import type { GitHubFailed } from "../../../clients/github/failure";
-import type { PullRequest, PullRequestNumber, RemoteStack } from "../../../clients/github/types";
+import {
+  numbered,
+  type PullRequest,
+  type PullRequestNumber,
+  type RemoteStack,
+} from "../../../clients/github/types";
 import { registrationFor } from "./plan";
 
 export class SeveralStacks extends Schema.TaggedError<
   SeveralStacks,
   { readonly brand: unique symbol }
 >()("SeveralStacks", { message: Schema.String }) {}
+
+export const unmergedOf = (stack: Option.Option<RemoteStack>): readonly PullRequestNumber[] =>
+  Option.match(stack, { onNone: () => [], onSome: ({ unmerged }) => unmerged });
 
 /**
  * Fails where the pull requests are in several stacks, since taking one out of another stack
@@ -29,11 +37,7 @@ export const stackContaining = (
     if (bottom !== undefined && others.length > 0) {
       const listed = EffectArray.map(
         stacks,
-        ({ number, unmerged }) =>
-          `#${number} (${EffectArray.join(
-            EffectArray.map(unmerged, (pr) => `#${pr}`),
-            ", ",
-          )})`,
+        ({ number, unmerged }) => `#${number} (${numbered(unmerged)})`,
       );
       return yield* SeveralStacks.make({
         message: `the pull requests are in GitHub stacks ${EffectArray.join(listed, ", ")}, and submit won't take a pull request out of another stack; to keep #${bottom.number}, which holds the bottom one, run ${EffectArray.join(

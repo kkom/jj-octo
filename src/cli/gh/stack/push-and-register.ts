@@ -81,7 +81,7 @@ export const checkPush = (
 
 /**
  * Pushes the changes, opens or updates their pull requests, and registers them as one GitHub stack.
- * With `dissolve`, dissolves the `existing` one first.
+ * With `dissolve`, dissolves the `existing` one first. Returns the pull requests, bottom to top.
  */
 export const pushAndRegister = (
   changes: readonly SyncedChange[],
@@ -101,7 +101,11 @@ export const pushAndRegister = (
     readonly targets: BookmarkTargets;
     readonly trunk: string;
   },
-): Effect.Effect<void, GitHubFailed | JjFailed, GitHub | Jj | PrDescriptions> =>
+): Effect.Effect<
+  readonly PullRequestNumber[],
+  GitHubFailed | JjFailed,
+  GitHub | Jj | PrDescriptions
+> =>
   Effect.gen(function* () {
     const github = yield* GitHub;
     const jj = yield* Jj;
@@ -147,4 +151,5 @@ export const pushAndRegister = (
     }
 
     yield* register(dissolve ? Option.none() : existing, numbers);
+    return numbers;
   }).pipe(Effect.ensuring(updateGitBranches));
