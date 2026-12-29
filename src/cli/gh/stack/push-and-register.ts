@@ -36,6 +36,18 @@ export const recordAgreed = (
     records.write({ ...agreed, commit: targets.get(agreed.bookmark)?.local ?? "" }),
   );
 
+// The user's `git.push` can name another remote. Their `git.confirm-before-push` can make jj ask a
+// question that nobody can answer here, and then push nothing without failing.
+const pushToOrigin = (bookmarks: readonly string[]) => [
+  "git",
+  "push",
+  "--remote",
+  "origin",
+  "--config",
+  'git.confirm-before-push="never"',
+  ...EffectArray.flatMap(bookmarks, (bookmark) => ["--bookmark", exactPattern(bookmark)]),
+];
+
 /**
  * Pushes the changes, opens or updates their pull requests, and registers them as one GitHub stack.
  * With `dissolve`, dissolves the `existing` one first.
@@ -87,11 +99,7 @@ export const pushAndRegister = (
         "origin",
       ]);
     }
-    yield* jj.run([
-      "git",
-      "push",
-      ...EffectArray.flatMap(bookmarks, (bookmark) => ["--bookmark", exactPattern(bookmark)]),
-    ]);
+    yield* jj.run(pushToOrigin(bookmarks));
 
     const numbers = [];
     for (const { base, change, open } of changes) {
