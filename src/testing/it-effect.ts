@@ -1,7 +1,16 @@
 import { describe, it, onTestFinished } from "bun:test";
 
 import { BunServices } from "@effect/platform-bun";
-import { Array as EffectArray, Cause, Clock, Effect, Layer, type Scope } from "effect";
+import {
+  Array as EffectArray,
+  Cause,
+  Clock,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  type Scope,
+} from "effect";
 import { constVoid } from "effect/Function";
 import { TestClock, TestConsole } from "effect/testing";
 
@@ -25,6 +34,23 @@ const testServices = Layer.mergeAll(
 /** For a test whose code compares the clock with a time it can't fake, such as a file's mtime. */
 export const setTestClockToLiveTime: Effect.Effect<void, never, TestClock.TestClock> =
   TestClock.withLive(Clock.currentTimeMillis).pipe(Effect.flatMap(TestClock.setTime));
+
+/**
+ * Runs the effect, and advances the clock by `seconds` until it ends. For code that does real work,
+ * such as a request or a jj command, before it sleeps.
+ */
+export const advancingClock = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  seconds: number,
+): Effect.Effect<A, E, R | TestClock.TestClock> =>
+  Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(effect);
+    yield* TestClock.adjust(Duration.seconds(seconds)).pipe(
+      Effect.andThen(Effect.yieldNow),
+      Effect.repeat({ until: () => fiber.pollUnsafe() !== undefined }),
+    );
+    return yield* Fiber.join(fiber);
+  });
 
 /**
  * Runs a test's effect in its own scope, with a `TestClock` at 0, a `TestConsole`, and a fixture
