@@ -21,6 +21,19 @@ export const changeOnGitHub = <A, E, R>(
     return result;
   });
 
+/** Runs `work` while `origin` rejects a push to the branch, since a worktree has it checked out. */
+export const rejectingPushes = <A, E, R>(
+  branch: string,
+  work: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R | ScratchRepository> =>
+  Effect.gen(function* () {
+    const repository = yield* ScratchRepository;
+    yield* repository.git("checkout", "--quiet", branch);
+    const result = yield* work;
+    yield* repository.git("checkout", "--quiet", "--detach");
+    return result;
+  });
+
 /** Adds a commit with the file to a branch, as applying a review suggestion does. */
 export const addCommitOnGitHub = (
   branch: string,
