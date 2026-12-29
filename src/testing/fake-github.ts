@@ -9,7 +9,7 @@ import type {
   RequiredChecks,
 } from "../clients/github/types";
 import { fakeGitHubClient } from "./fake-github-client";
-import type { State } from "./fake-github-state";
+import { containsHead, inAStack, type PushedBranches, type State } from "./fake-github-state";
 import {
   type FakePullRequest,
   openPullRequest,
@@ -77,14 +77,49 @@ export class FakeGitHub extends Context.Service<
      * `into`. Returns the pull request as it was open, and dies where there is none.
      */
     readonly recordMerge: (merge: RecordedMerge) => Effect.Effect<FakePullRequest>;
+    /**
+     * Updates the open pull requests from the branches, as after a push. Records the base that the
+     * workflows of each one compare it with, and merges each one whose base has its head.
+     */
+    readonly receivePush: (branches: PushedBranches) => Effect.Effect<void>;
     readonly setUp: (setUp: FakeGitHubSetUp) => Effect.Effect<void>;
   }
 >()("jj-octo/testing/fake-github/FakeGitHub") {}
+
+const received =
+  (branches: PushedBranches) =>
+  (current: State): State => {
+    const open = EffectRecord.map(current.open, (before, branch) => ({
+      ...before,
+      head: branches[branch]?.[0] ?? before.head,
+    }));
+    const pushed = EffectArray.filter(
+      EffectRecord.toEntries(open),
+      ([branch, { head }]) => head !== current.open[branch]?.head,
+    );
+    const merged = EffectArray.filter(EffectRecord.values(open), (one) =>
+      containsHead(branches, one.base, one),
+    );
+    return {
+      ...current,
+      branches,
+      calls: [
+        ...current.calls,
+        ...EffectArray.map(pushed, ([, { base, number }]) => {
+          const inStack = inAStack(current.stacks, [number]) ? " in a stack" : "";
+          return `GitHub compared #${number} with ${base}${inStack}`;
+        }),
+        ...EffectArray.map(merged, ({ base, number }) => `GitHub merged #${number} into ${base}`),
+      ],
+      open: EffectRecord.filter(open, (one) => !merged.includes(one)),
+    };
+  };
 
 /** The fake GitHub, and the `GitHub` client that reads and changes it. */
 export const fakeGitHub: Layer.Layer<FakeGitHub | GitHub> = Layer.unwrap(
   Effect.gen(function* () {
     const state = yield* Ref.make<State>({
+      branches: {},
       calls: [],
       created: 0,
       merged: [],
@@ -95,6 +130,7 @@ export const fakeGitHub: Layer.Layer<FakeGitHub | GitHub> = Layer.unwrap(
     return Layer.mergeAll(
       Layer.succeed(FakeGitHub, {
         calls: Effect.map(Ref.get(state), ({ calls }) => calls),
+        receivePush: (branches) => Ref.update(state, received(branches)),
         recordMerge: ({ branch, deleted, head, into }) =>
           Effect.flatten(
             Ref.modify(state, (current): [Effect.Effect<FakePullRequest>, State] => {

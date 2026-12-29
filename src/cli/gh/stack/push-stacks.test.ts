@@ -35,26 +35,6 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("submit's stacks", (it) => {
       expect(calls).toStrictEqual(["unstack #7", "open b on a as a draft", "create stack 1,99"]);
     }));
 
-  // GitHub rejects a base change on a pull request in a stack, and closes a pull request whose
-  // head becomes reachable from its base. So submit dissolves the stack, bases the moved pull
-  // requests on the trunk, pushes, then sets their new bases and a new stack.
-  it("reorders by dissolving, parking on the trunk, pushing, then rebasing and registering", () =>
-    Effect.gen(function* () {
-      const repository = yield* ScratchRepository;
-      yield* repository.stack("a", "c", "b");
-      yield* setUpPullRequestsABC();
-      yield* submitting();
-      const calls = yield* gitHubCalls;
-      expect(calls).toStrictEqual([
-        "unstack #7",
-        "base #3 → main",
-        "base #2 → main",
-        "base #3 → a",
-        "base #2 → c",
-        "create stack 1,3,2",
-      ]);
-    }));
-
   it("fails without changing GitHub where jj won't push a change", () =>
     Effect.gen(function* () {
       const repository = yield* ScratchRepository;

@@ -1,4 +1,4 @@
-import { Array as EffectArray, Console, Effect, Option } from "effect";
+import { Array as EffectArray, Console, Effect, Filter, Option } from "effect";
 
 import { GitHub } from "../../../clients/github/client";
 import type { GitHubFailed } from "../../../clients/github/failure";
@@ -35,6 +35,27 @@ export const recordAgreed = (
   PrDescriptions.use((records) =>
     records.write({ ...agreed, commit: targets.get(agreed.bookmark)?.local ?? "" }),
   );
+
+/** Whether the change has an open pull request whose base changes. */
+export const baseMoves = ({ base, open }: SyncedChange): boolean =>
+  Option.exists(open, ({ pullRequest }) => pullRequest.base !== base);
+
+/** The number of the change's open pull request. */
+export const numberOf = ({ open }: SyncedChange): Option.Option<PullRequestNumber> =>
+  Option.map(open, ({ pullRequest }) => pullRequest.number);
+
+// Splits the changes, bottom to top, before each one whose pull request's base changes, and before
+// and after each `parked` one.
+const pushSteps = (
+  changes: readonly SyncedChange[],
+  parked: readonly SyncedChange[],
+): readonly EffectArray.NonEmptyReadonlyArray<SyncedChange>[] =>
+  EffectArray.chop(changes, ([bottom, ...above]) => {
+    const [step, rest] = parked.includes(bottom)
+      ? [[], above]
+      : EffectArray.span(above, (change) => !baseMoves(change) && !parked.includes(change));
+    return [[bottom, ...step], rest];
+  });
 
 // The user's `git.push` can name another remote. Their `git.confirm-before-push` can make jj ask a
 // question that nobody can answer here, and then push nothing without failing.
@@ -80,8 +101,13 @@ export const checkPush = (
   });
 
 /**
- * Pushes the changes, opens or updates their pull requests, and registers them as one GitHub stack.
+ * Pushes the changes, opens their missing pull requests, and registers them as one GitHub stack.
  * With `dissolve`, dissolves the `existing` one first. Returns the pull requests, bottom to top.
+ *
+ * A push starts workflows at once, and they compare the pull request with the base it has then. So
+ * a pull request gets its new base and its place in the stack before its branch is pushed. GitHub
+ * rejects a base that contains the pull request's head. After two changes swap places, the branch
+ * that is now below contains it until it's pushed too, so the branches are pushed from the bottom.
  */
 export const pushAndRegister = (
   changes: readonly SyncedChange[],
@@ -89,15 +115,12 @@ export const pushAndRegister = (
     dissolve,
     draft,
     existing,
-    moving,
     targets,
     trunk,
   }: {
     readonly dissolve: boolean;
     readonly draft: boolean;
     readonly existing: Option.Option<RemoteStack>;
-    /** The open pull requests whose base changes. */
-    readonly moving: readonly PullRequest[];
     readonly targets: BookmarkTargets;
     readonly trunk: string;
   },
@@ -115,19 +138,31 @@ export const pushAndRegister = (
       yield* Console.error(`dissolved stack #${existing.value.number}`);
     }
 
-    // GitHub closes a pull request as merged once its base contains its head, as after pushing one
-    // moved below its old base. Basing it on the trunk first prevents this, since its branch has
-    // commits the trunk lacks.
-    for (const { number } of EffectArray.filter(moving, ({ base }) => base !== trunk)) {
-      yield* github.setBase(number, trunk);
+    const setBase = (change: SyncedChange, base: string) =>
+      Option.match(numberOf(change), {
+        onNone: () => Effect.void,
+        onSome: (number) => github.setBase(number, base),
+      });
+
+    // Where a bookmark moved up, its pushed commit can now be a change below. GitHub rejects a base
+    // that contains that commit, and closes the pull request as merged once its own base does. So
+    // the pull request is based on the trunk until its branch is pushed.
+    const commits = EffectArray.map(bookmarks, (bookmark) => targets.get(bookmark)?.local ?? "");
+    const parked = EffectArray.filter(changes, ({ open }, index) =>
+      Option.exists(open, ({ pullRequest }) => commits.slice(0, index).includes(pullRequest.head)),
+    );
+    for (const change of parked) {
+      if (Option.exists(change.open, ({ pullRequest }) => pullRequest.base !== trunk)) {
+        yield* setBase(change, trunk);
+      }
     }
-    const moved = new Set(EffectArray.map(moving, ({ number }) => number));
 
-    yield* jj.run(pushToOrigin(bookmarks));
-
-    const numbers = [];
-    for (const { base, change, open } of changes) {
-      if (Option.isNone(open)) {
+    // Returns the change's pull request, and opens it first where there is none.
+    const opened = ({ base, change, open }: SyncedChange) =>
+      Effect.gen(function* () {
+        if (Option.isSome(open)) {
+          return open.value.pullRequest.number;
+        }
         const created = yield* github.createPullRequest({
           ...titleAndBody(splitTrailers(change.description).message),
           base,
@@ -140,16 +175,28 @@ export const pushAndRegister = (
           description: change.description,
           pullRequest: created,
         });
-        numbers.push(created);
-      } else {
-        const { number } = open.value.pullRequest;
-        if (moved.has(number) && base !== trunk) {
-          yield* github.setBase(number, base);
-        }
-        numbers.push(number);
-      }
-    }
+        return created;
+      });
 
-    yield* register(dissolve ? Option.none() : existing, numbers);
+    let stack = dissolve ? Option.none<RemoteStack>() : existing;
+    const numbers: PullRequestNumber[] = [];
+    for (const step of pushSteps(changes, parked)) {
+      const [bottom] = step;
+      const isParked = parked.includes(bottom);
+      if (!isParked) {
+        if (baseMoves(bottom)) {
+          yield* setBase(bottom, bottom.base);
+        }
+        const open = EffectArray.takeWhileFilter(step, Filter.fromPredicateOption(numberOf));
+        stack = yield* register(stack, [...numbers, ...open]);
+      }
+      yield* jj.run(pushToOrigin(EffectArray.map(step, ({ change }) => change.bookmark)));
+      if (isParked) {
+        yield* setBase(bottom, bottom.base);
+      }
+      const submitted = yield* Effect.forEach(step, opened, { concurrency: 1 });
+      numbers.push(...submitted);
+    }
+    yield* register(stack, numbers);
     return numbers;
   }).pipe(Effect.ensuring(updateGitBranches));

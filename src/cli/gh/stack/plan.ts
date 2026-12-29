@@ -19,13 +19,14 @@ export type Registration =
 
 /**
  * `wanted` runs bottom to top, with `none` for a pull request not opened yet. GitHub rejects base
- * changes in a stack and only adds to its top. So the stack stays only where no base moves, and one
- * of the two lists, its unmerged pull requests and the wanted ones, is the other's bottom part.
+ * changes in a stack and only adds to its top. So the stack stays only where it holds none of the
+ * pull requests in `moving`, whose bases change, and one of the two lists, its unmerged pull requests
+ * and the wanted ones, is the other's bottom part.
  */
 export const mustDissolve = (
   existing: Option.Option<RemoteStack>,
   wanted: readonly Option.Option<PullRequestNumber>[],
-  basesMove: boolean,
+  moving: readonly PullRequestNumber[],
 ): boolean => {
   if (Option.isNone(existing)) {
     return false;
@@ -46,7 +47,7 @@ export const mustDissolve = (
       Array.from({ length: shorter }, (_, index) => index),
       (index) => matches(index),
     );
-  return basesMove || !agree;
+  return !agree || EffectArray.intersection(unmerged, moving).length > 0;
 };
 
 // A single pull request can't be a stack.

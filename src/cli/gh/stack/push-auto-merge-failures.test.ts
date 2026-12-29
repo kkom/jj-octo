@@ -137,11 +137,8 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("auto-merge after a submit tha
       expect({ ...(yield* callsAndPrinted), failure }).toStrictEqual({
         calls: [
           "unstack #7",
-          "base #3 → main",
-          "base #2 → main",
           "base #3 → a",
-          "base #2 → c",
-          "create stack 1,3,2",
+          "create stack 1,3",
           "auto-merge on for #1 and those below by squash",
         ],
         failure: lost,

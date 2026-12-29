@@ -119,15 +119,13 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("submit's auto-merge", (it) =>
       expect(result).toStrictEqual({
         calls: [
           "auto-merge off for #3",
-          "unstack #7",
           "base #3 → b",
-          "create stack 1,2,3",
+          "add 3 to #7",
           "auto-merge on for #3 and those below by squash",
         ],
         printed: [
           "turned auto-merge off for #3 while the stack changes",
-          "dissolved stack #7",
-          "registered stack #8",
+          "added 3 to stack #7",
           "turned auto-merge on again for #1, #2, #3",
         ],
       });
@@ -176,16 +174,16 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("submit's auto-merge", (it) =>
       expect(result).toStrictEqual({
         calls: [
           "unstack #7",
-          "base #3 → main",
-          "base #2 → main",
           "base #3 → a",
+          "create stack 1,3",
           "base #2 → c",
-          "create stack 1,3,2",
+          "add 2 to #8",
           "auto-merge on for #1 and those below by squash",
         ],
         printed: [
           "dissolved stack #7",
           "registered stack #8",
+          "added 2 to stack #8",
           "turned auto-merge on again for #1",
           `${STILL_OFF}\n#2: it would also merge a pull request below that had it off`,
         ],
@@ -206,7 +204,6 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("submit's auto-merge", (it) =>
       expect(result).toStrictEqual({
         calls: [
           "unstack #7",
-          "base #2 → main",
           "open z on a as a draft",
           "base #2 → z",
           "create stack 1,99,2",

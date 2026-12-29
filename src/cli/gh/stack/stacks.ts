@@ -49,15 +49,18 @@ export const stackContaining = (
     return Option.fromNullishOr(stacks[0]);
   });
 
-/** Makes the pull requests, bottom to top, one GitHub stack's unmerged part. */
+/**
+ * Makes the pull requests, bottom to top, one GitHub stack's unmerged part. Returns that stack, or
+ * none for a single pull request.
+ */
 export const register = (
   remaining: Option.Option<RemoteStack>,
   pullRequests: readonly PullRequestNumber[],
-): Effect.Effect<void, GitHubFailed, GitHub> =>
+): Effect.Effect<Option.Option<RemoteStack>, GitHubFailed, GitHub> =>
   Effect.gen(function* () {
     const github = yield* GitHub;
-    yield* Match.value(registrationFor(remaining, pullRequests)).pipe(
-      Match.tag("Unchanged", () => Effect.void),
+    return yield* Match.value(registrationFor(remaining, pullRequests)).pipe(
+      Match.tag("Unchanged", () => Effect.succeed(remaining)),
       Match.tag("Append", ({ pullRequests: added, stack }) =>
         github
           .addToStack(stack, added)
@@ -67,12 +70,14 @@ export const register = (
                 `added ${EffectArray.join(EffectArray.map(added, String), ", ")} to stack #${stack}`,
               ),
             ),
+            Effect.as(Option.some({ number: stack, unmerged: pullRequests })),
           ),
       ),
       Match.tag("Create", ({ pullRequests: all }) =>
-        github
-          .createStack(all)
-          .pipe(Effect.flatMap((stack) => Console.error(`registered stack #${stack}`))),
+        github.createStack(all).pipe(
+          Effect.tap((stack) => Console.error(`registered stack #${stack}`)),
+          Effect.map((stack) => Option.some({ number: stack, unmerged: all })),
+        ),
       ),
       Match.exhaustive,
     );
