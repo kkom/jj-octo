@@ -62,6 +62,23 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("submit", (it) => {
       expect(described).toBe("- a better");
     }));
 
+  it.each([
+    { setting: "git.fetch", value: "fork" },
+    { setting: "git.push", value: "fork" },
+    { setting: "git.confirm-before-push", value: "always" },
+  ])("submits to origin where $setting is $value", ({ setting, value }) =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      yield* repository.stack("a");
+      yield* repository.jj("config", "set", "--repo", setting, value);
+      yield* submitting();
+      const branches = yield* repository.branches;
+      expect(branches).toStrictEqual({
+        a: yield* repository.commitOf("a"),
+        main: yield* repository.commitOf("main"),
+      });
+    }),
+  );
   it("pushes the bookmarks, opens the missing pull requests and registers a new stack", () =>
     Effect.gen(function* () {
       const repository = yield* ScratchRepository;

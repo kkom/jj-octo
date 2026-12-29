@@ -176,8 +176,17 @@ export const reconcile = ({
   Effect.gen(function* () {
     const jj = yield* Jj;
     // Without the setting, the fetch abandons the commits of a branch deleted or rewritten on GitHub,
-    // and rebases the changes on them, as `moveOffMerged` says.
-    yield* jj.run(["git", "fetch", "--config", "git.abandon-unreachable-commits=false", ...fetch]);
+    // and rebases the changes on them, as `moveOffMerged` says. The user's `git.fetch` can name
+    // another remote.
+    yield* jj.run([
+      "git",
+      "fetch",
+      "--remote",
+      "origin",
+      "--config",
+      "git.abandon-unreachable-commits=false",
+      ...fetch,
+    ]);
     // Forgetting the merged bookmarks and abandoning their changes leaves the other bookmarks'
     // `origin` targets as the fetch left them, so `forget` and `combine` share this read.
     const fetched = yield* bookmarkTargets;
