@@ -12,7 +12,6 @@ import type { GitHub } from "../clients/github/client";
 import { GitHubFailed } from "../clients/github/failure";
 import {
   type ListedPullRequest,
-  type PullRequest,
   type PullRequestNumber,
   PullRequestNumberSchema,
   type RemoteStack,
@@ -20,6 +19,7 @@ import {
   WorkflowRunIdSchema,
 } from "../clients/github/types";
 import type { FakeGitHubOptions } from "./fake-github";
+import type { FakePullRequest } from "./pull-requests";
 
 /** What the fake GitHub holds. */
 export interface State {
@@ -28,7 +28,7 @@ export interface State {
   readonly created: number;
   /** The pull requests `recordMerge` recorded, newest first, with the branch of each. */
   readonly merged: readonly { readonly branch: string; readonly pullRequest: ListedPullRequest }[];
-  readonly open: Readonly<Record<string, PullRequest>>;
+  readonly open: Readonly<Record<string, FakePullRequest>>;
   readonly options: FakeGitHubOptions;
   readonly stacks: readonly RemoteStack[];
 }
@@ -44,13 +44,16 @@ const inAStack = (stacks: readonly RemoteStack[], pullRequests: readonly PullReq
     EffectArray.some(unmerged, (pr) => pullRequests.includes(pr)),
   );
 
+const stackHolding = (stacks: readonly RemoteStack[], pullRequest: PullRequestNumber) =>
+  EffectArray.findFirst(stacks, ({ unmerged }) => unmerged.includes(pullRequest));
+
 const listed = (pullRequests: readonly PullRequestNumber[]) =>
   EffectArray.join(EffectArray.map(pullRequests, String), ",");
 
 const updateOpen = (
-  open: Readonly<Record<string, PullRequest>>,
+  open: Readonly<Record<string, FakePullRequest>>,
   number: PullRequestNumber,
-  update: (pullRequest: PullRequest) => PullRequest,
+  update: (pullRequest: FakePullRequest) => FakePullRequest,
 ) =>
   EffectRecord.map(open, (pullRequest) =>
     pullRequest.number === number ? update(pullRequest) : pullRequest,
@@ -166,7 +169,13 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
         Effect.andThen(onMerge(number)),
         Effect.as("merged"),
       ),
-    openPullRequest: (branch) => read(({ open }) => Option.fromNullishOr(open[branch])),
+    openPullRequest: (branch) =>
+      read(({ open, stacks }) =>
+        Option.map(Option.fromNullishOr(open[branch]), (pullRequest) => ({
+          ...pullRequest,
+          stack: Option.map(stackHolding(stacks, pullRequest.number), ({ number }) => number),
+        })),
+      ),
     openPullRequestsFrom: (branches) =>
       read(({ open }) => EffectArray.map(branches, (branch) => Option.fromNullishOr(open[branch]))),
     pullRequestsFrom: (branch) =>
@@ -195,10 +204,7 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
         ...current,
         open: updateOpen(current.open, number, (pullRequest) => ({ ...pullRequest, body, title })),
       })),
-    stackOf: (pullRequest) =>
-      read(({ stacks }) =>
-        EffectArray.findFirst(stacks, ({ unmerged }) => unmerged.includes(pullRequest)),
-      ),
+    stackOf: (pullRequest) => read(({ stacks }) => stackHolding(stacks, pullRequest)),
     unfinishedRuns: ({ branch, commit }) =>
       Effect.flatMap(Clock.currentTimeMillis, (now) =>
         read(({ options: { runs = {} } }) =>

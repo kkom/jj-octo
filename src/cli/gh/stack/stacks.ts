@@ -1,8 +1,8 @@
-import { Array as EffectArray, Console, Effect, Match, Option, Schema } from "effect";
+import { Array as EffectArray, Console, Effect, Equal, Match, Option, Schema } from "effect";
 
 import { GitHub } from "../../../clients/github/client";
 import type { GitHubFailed } from "../../../clients/github/failure";
-import type { PullRequestNumber, RemoteStack } from "../../../clients/github/types";
+import type { PullRequest, PullRequestNumber, RemoteStack } from "../../../clients/github/types";
 import { registrationFor } from "./plan";
 
 export class SeveralStacks extends Schema.TaggedError<
@@ -15,19 +15,16 @@ export class SeveralStacks extends Schema.TaggedError<
  * would dissolve a stack that submit doesn't own.
  */
 export const stackContaining = (
-  pullRequests: readonly PullRequestNumber[],
+  pullRequests: readonly PullRequest[],
 ): Effect.Effect<Option.Option<RemoteStack>, GitHubFailed | SeveralStacks, GitHub> =>
   Effect.gen(function* () {
     const github = yield* GitHub;
-    const found = yield* Effect.forEach(
-      pullRequests,
-      (pullRequest) => github.stackOf(pullRequest),
-      { concurrency: "unbounded" },
-    );
-    const stacks = EffectArray.dedupeWith(
-      EffectArray.getSomes(found),
-      (a, b) => a.number === b.number,
-    );
+    const stacked = EffectArray.filter(pullRequests, ({ stack }) => Option.isSome(stack));
+    const oneOfEach = EffectArray.dedupeWith(stacked, (a, b) => Equal.equals(a.stack, b.stack));
+    const found = yield* Effect.forEach(oneOfEach, ({ number }) => github.stackOf(number), {
+      concurrency: "unbounded",
+    });
+    const stacks = EffectArray.getSomes(found);
     const [bottom, ...others] = stacks;
     if (bottom !== undefined && others.length > 0) {
       const listed = EffectArray.map(

@@ -27,6 +27,8 @@ export interface OpenPullRequest {
 
 export interface PullRequest extends OpenPullRequest {
   readonly body: string;
+  /** The stack it's in, if any. */
+  readonly stack: Option.Option<StackNumber>;
   readonly title: string;
 }
 

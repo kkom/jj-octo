@@ -93,9 +93,8 @@ export const push = (
       { concurrency: "unbounded" },
     );
     const open = EffectArray.getSomes(EffectArray.map(found, ({ pullRequest }) => pullRequest));
-    const openNumbers = EffectArray.map(open, ({ number }) => number);
     // Before syncing descriptions, which can rewrite changes, so a failure changes nothing.
-    const existing = yield* stackContaining(openNumbers);
+    const existing = yield* stackContaining(open);
 
     // Before anything changes on GitHub, so a description conflict stops the whole submit. One at a
     // time, since rewording a change rewrites those above it.
@@ -131,7 +130,10 @@ export const push = (
       Option.match(existing, {
         onNone: () => [],
         onSome: ({ unmerged }) =>
-          EffectArray.filter(unmerged, (number) => !openNumbers.includes(number)),
+          EffectArray.difference(
+            unmerged,
+            EffectArray.map(open, ({ number }) => number),
+          ),
       }),
       [...syncedTargets],
     );

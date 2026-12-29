@@ -3,6 +3,7 @@ import { describe, expect } from "bun:test";
 import { Effect, Layer, Option } from "effect";
 
 import { GitHub } from "../../../clients/github/client";
+import { StackNumberSchema } from "../../../clients/github/types";
 import { fakeGitHub, gitHubCalls, setUpPullRequestsABWithA } from "../../../testing/fake-github";
 import { layer } from "../../../testing/it-effect";
 import { openPullRequest } from "../../../testing/pull-requests";
@@ -29,6 +30,7 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("submit", (it) => {
           pullRequest: Option.some({
             ...openPullRequest("main", 1, "a better"),
             body: "first",
+            stack: Option.some(StackNumberSchema.make(7)),
           }),
         });
       }));
