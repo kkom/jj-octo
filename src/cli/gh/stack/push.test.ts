@@ -79,6 +79,21 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("submit", (it) => {
       });
     }),
   );
+  it("leaves git showing the pushed commit as origin's", () =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      yield* repository.stack("a");
+      yield* repository.jj("git", "push", "--all");
+      yield* repository.jj("edit", "a");
+      yield* repository.write("a.txt", "edited\n");
+      yield* submitting();
+      const readGit = ["util", "exec", "--", "git", "rev-parse", "refs/remotes/origin/a"];
+      // Without the flag, this command would update git's branches itself.
+      const inGit = yield* repository.jj("--ignore-working-copy", ...readGit);
+      const pushed = yield* repository.commitOf("a");
+      expect(inGit).toBe(`${pushed}\n`);
+    }));
+
   it("pushes the bookmarks, opens the missing pull requests and registers a new stack", () =>
     Effect.gen(function* () {
       const repository = yield* ScratchRepository;

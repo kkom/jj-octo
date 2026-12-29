@@ -1,7 +1,8 @@
 import { expect } from "bun:test";
 
-import { Effect, Layer } from "effect";
+import { Effect, Layer, String as EffectString } from "effect";
 
+import { JjFailed } from "../../../clients/jj";
 import {
   fakeGitHub,
   gitHubCalls,
@@ -11,7 +12,7 @@ import {
 import { layer } from "../../../testing/it-effect";
 import { openPullRequestsAB, stackNumbered, stackOf } from "../../../testing/pull-requests";
 import { ScratchRepository, scratchRepository } from "../../../testing/scratch-repository";
-import { submitting } from "../../../testing/submit";
+import { failureOf, submitting } from "../../../testing/submit";
 import { SeveralStacks } from "./stacks";
 
 layer(Layer.merge(scratchRepository, fakeGitHub))("submit's stacks", (it) => {
@@ -45,6 +46,26 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("submit's stacks", (it) => {
         "base #2 → c",
         "create stack 1,3,2",
       ]);
+    }));
+
+  it("fails without changing GitHub where jj won't push a change", () =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      yield* repository.stack("a", "c", "b");
+      yield* setUpPullRequestsABC();
+      yield* repository.jj("new", "b");
+      yield* repository.write("u.txt", "u\n");
+      yield* repository.jj("bookmark", "create", "u", "-r", "@");
+      const failure = yield* failureOf("u");
+      const commit = yield* repository.commitOf("u");
+      const shortId = yield* repository.shortIdOf("u");
+      expect(failure).toStrictEqual(
+        JjFailed.make({
+          message: `Won't push commit ${EffectString.slice(0, 12)(commit)} since it has no description\nHint: Rejected commit: ${shortId} ${EffectString.slice(0, 8)(commit)} u* | (no description set)`,
+        }),
+      );
+      const calls = yield* gitHubCalls;
+      expect(calls).toStrictEqual([]);
     }));
 
   // Taking a pull request out of another stack would dissolve that stack, so submit leaves that to

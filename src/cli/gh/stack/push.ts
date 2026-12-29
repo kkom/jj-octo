@@ -12,7 +12,7 @@ import { downstackChanges, withoutConflicts } from "./chain";
 import { anyOf, bookmarkRevset, bookmarksAt, type NotAStack, type StackChange } from "./changes";
 import { type DescriptionConflict, descriptionsOf, syncDescription } from "./descriptions";
 import { basesFor, mustDissolve, titleAndBody } from "./plan";
-import { pushAndRegister, recordAgreed, type SyncedChange } from "./push-and-register";
+import { checkPush, pushAndRegister, recordAgreed, type SyncedChange } from "./push-and-register";
 import type { NotCombined } from "./reconcile";
 import { type SeveralStacks, stackContaining } from "./stacks";
 import { type BranchesDeleted, type ConflictsWithTrunk, syncStack } from "./sync-stack";
@@ -121,6 +121,10 @@ export const push = (
       });
     }
 
+    // Read again, since syncing descriptions rewrites changes.
+    const syncedTargets = yield* bookmarkTargets;
+    // Before anything changes on GitHub, so a change that jj won't push leaves GitHub as it was.
+    yield* checkPush(bookmarks, syncedTargets);
     // Before the stack changes, so after a failure here the next submit finds the same stack and
     // closes the rest.
     yield* closeAbandoned(
@@ -129,11 +133,8 @@ export const push = (
         onSome: ({ unmerged }) =>
           EffectArray.filter(unmerged, (number) => !openNumbers.includes(number)),
       }),
-      [...targets],
+      [...syncedTargets],
     );
-
-    // Read again, since syncing descriptions rewrites changes.
-    const syncedTargets = yield* bookmarkTargets;
     // Before the push, which starts workflows at once: their events hold the description GitHub has
     // by then.
     yield* sendDescriptions(changes, syncedTargets);
