@@ -1,0 +1,12 @@
+name: probe-main
+run-name: "probe-main #${{ github.event.pull_request.number }} ${{ github.event.action }} base=${{ github.event.pull_request.base.ref }} base_ref=${{ github.base_ref }} stack=${{ github.event.pull_request.stack.position }}/${{ github.event.pull_request.stack.size }} head=${{ github.event.pull_request.head.sha }} sha=${{ github.sha }}"
+on:
+  pull_request:
+    branches: [main]
+permissions: {}
+jobs:
+  probe:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"
