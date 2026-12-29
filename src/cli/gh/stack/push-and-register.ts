@@ -45,8 +45,39 @@ const pushToOrigin = (bookmarks: readonly string[]) => [
   "origin",
   "--config",
   'git.confirm-before-push="never"',
+  // So jj pushes the commits that `bookmarkTargets` read, also where a file changed since. With it,
+  // jj leaves git's `origin/<branch>` as it was: see `updateGitBranches`.
+  "--ignore-working-copy",
   ...EffectArray.flatMap(bookmarks, (bookmark) => ["--bookmark", exactPattern(bookmark)]),
 ];
+
+// Jj updates the git repository it shares in any command without `--ignore-working-copy`. Until then,
+// git shows the pushed commits as unpushed.
+const updateGitBranches = Jj.use((jj) => jj.read(["git", "export"])).pipe(Effect.ignore);
+
+/**
+ * Fails where jj wouldn't push one of the bookmarks, such as one whose change has no description.
+ * Makes each one track its `origin` branch, which a push needs.
+ */
+export const checkPush = (
+  bookmarks: readonly string[],
+  targets: BookmarkTargets,
+): Effect.Effect<void, JjFailed, Jj> =>
+  Effect.gen(function* () {
+    const jj = yield* Jj;
+    const untracked = EffectArray.filter(bookmarks, (name) => targets.get(name)?.tracked !== true);
+    if (untracked.length > 0) {
+      yield* jj.run([
+        "bookmark",
+        "track",
+        "--ignore-working-copy",
+        ...EffectArray.map(untracked, (bookmark) => exactPattern(bookmark)),
+        "--remote",
+        "origin",
+      ]);
+    }
+    yield* jj.read([...pushToOrigin(bookmarks), "--dry-run"]);
+  });
 
 /**
  * Pushes the changes, opens or updates their pull requests, and registers them as one GitHub stack.
@@ -88,17 +119,6 @@ export const pushAndRegister = (
     }
     const moved = new Set(EffectArray.map(moving, ({ number }) => number));
 
-    // Jj creates a remote branch only for a bookmark that tracks it.
-    const untracked = EffectArray.filter(bookmarks, (name) => targets.get(name)?.tracked !== true);
-    if (untracked.length > 0) {
-      yield* jj.run([
-        "bookmark",
-        "track",
-        ...EffectArray.map(untracked, (bookmark) => exactPattern(bookmark)),
-        "--remote",
-        "origin",
-      ]);
-    }
     yield* jj.run(pushToOrigin(bookmarks));
 
     const numbers = [];
@@ -127,4 +147,4 @@ export const pushAndRegister = (
     }
 
     yield* register(dissolve ? Option.none() : existing, numbers);
-  });
+  }).pipe(Effect.ensuring(updateGitBranches));
