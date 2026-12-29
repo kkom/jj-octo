@@ -15,12 +15,24 @@ import * as types from './graphql';
  * Learn more about it here: https://the-guild.dev/graphql/codegen/plugins/presets/preset-client#reducing-bundle-size
  */
 type Documents = {
+    "\n  mutation DisableAutoMerge($pullRequestId: ID!, $includeStack: Boolean!) {\n    disablePullRequestAutoMerge(\n      input: { pullRequestId: $pullRequestId, includeStack: $includeStack }\n    ) {\n      pullRequest {\n        number\n      }\n    }\n  }\n": typeof types.DisableAutoMergeDocument,
+    "\n  mutation EnableAutoMerge(\n    $pullRequestId: ID!\n    $mergeMethod: PullRequestMergeMethod!\n    $includeStack: Boolean!\n  ) {\n    enablePullRequestAutoMerge(\n      input: {\n        pullRequestId: $pullRequestId\n        mergeMethod: $mergeMethod\n        includeStack: $includeStack\n      }\n    ) {\n      pullRequest {\n        number\n      }\n    }\n  }\n": typeof types.EnableAutoMergeDocument,
     "\n  mutation MarkReadyForReview($pullRequestId: ID!) {\n    markPullRequestReadyForReview(input: { pullRequestId: $pullRequestId }) {\n      pullRequest {\n        isDraft\n      }\n    }\n  }\n": typeof types.MarkReadyForReviewDocument,
 };
 const documents: Documents = {
+    "\n  mutation DisableAutoMerge($pullRequestId: ID!, $includeStack: Boolean!) {\n    disablePullRequestAutoMerge(\n      input: { pullRequestId: $pullRequestId, includeStack: $includeStack }\n    ) {\n      pullRequest {\n        number\n      }\n    }\n  }\n": types.DisableAutoMergeDocument,
+    "\n  mutation EnableAutoMerge(\n    $pullRequestId: ID!\n    $mergeMethod: PullRequestMergeMethod!\n    $includeStack: Boolean!\n  ) {\n    enablePullRequestAutoMerge(\n      input: {\n        pullRequestId: $pullRequestId\n        mergeMethod: $mergeMethod\n        includeStack: $includeStack\n      }\n    ) {\n      pullRequest {\n        number\n      }\n    }\n  }\n": types.EnableAutoMergeDocument,
     "\n  mutation MarkReadyForReview($pullRequestId: ID!) {\n    markPullRequestReadyForReview(input: { pullRequestId: $pullRequestId }) {\n      pullRequest {\n        isDraft\n      }\n    }\n  }\n": types.MarkReadyForReviewDocument,
 };
 
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DisableAutoMerge($pullRequestId: ID!, $includeStack: Boolean!) {\n    disablePullRequestAutoMerge(\n      input: { pullRequestId: $pullRequestId, includeStack: $includeStack }\n    ) {\n      pullRequest {\n        number\n      }\n    }\n  }\n"): typeof import('./graphql').DisableAutoMergeDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation EnableAutoMerge(\n    $pullRequestId: ID!\n    $mergeMethod: PullRequestMergeMethod!\n    $includeStack: Boolean!\n  ) {\n    enablePullRequestAutoMerge(\n      input: {\n        pullRequestId: $pullRequestId\n        mergeMethod: $mergeMethod\n        includeStack: $includeStack\n      }\n    ) {\n      pullRequest {\n        number\n      }\n    }\n  }\n"): typeof import('./graphql').EnableAutoMergeDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -9,55 +9,28 @@ import {
 } from "effect";
 
 import type { GitHub } from "../clients/github/client";
-import { GitHubFailed } from "../clients/github/failure";
 import {
-  type ListedPullRequest,
   type PullRequestNumber,
   PullRequestNumberSchema,
-  type RemoteStack,
   StackNumberSchema,
   WorkflowRunIdSchema,
 } from "../clients/github/types";
-import type { FakeGitHubOptions } from "./fake-github";
-import type { FakePullRequest } from "./pull-requests";
-
-/** What the fake GitHub holds. */
-export interface State {
-  readonly calls: readonly string[];
-  /** How many pull requests the fake opened. */
-  readonly created: number;
-  /** The pull requests `recordMerge` recorded, newest first, with the branch of each. */
-  readonly merged: readonly { readonly branch: string; readonly pullRequest: ListedPullRequest }[];
-  readonly open: Readonly<Record<string, FakePullRequest>>;
-  readonly options: FakeGitHubOptions;
-  readonly stacks: readonly RemoteStack[];
-}
+import { fakeAutoMergeRequests } from "./fake-auto-merge";
+import {
+  inAStack,
+  openNumbered,
+  rejected,
+  stackHolding,
+  type State,
+  updateOpen,
+  withAutoMerge,
+} from "./fake-github-state";
 
 /** The number of the first pull request the fake opens. */
 const FIRST_CREATED = 99;
 
-const rejected = (request: string, status: number) =>
-  Effect.fail(GitHubFailed.make({ message: `${request} returned ${status}`, status }));
-
-const inAStack = (stacks: readonly RemoteStack[], pullRequests: readonly PullRequestNumber[]) =>
-  EffectArray.some(stacks, ({ unmerged }) =>
-    EffectArray.some(unmerged, (pr) => pullRequests.includes(pr)),
-  );
-
-const stackHolding = (stacks: readonly RemoteStack[], pullRequest: PullRequestNumber) =>
-  EffectArray.findFirst(stacks, ({ unmerged }) => unmerged.includes(pullRequest));
-
 const listed = (pullRequests: readonly PullRequestNumber[]) =>
   EffectArray.join(EffectArray.map(pullRequests, String), ",");
-
-const updateOpen = (
-  open: Readonly<Record<string, FakePullRequest>>,
-  number: PullRequestNumber,
-  update: (pullRequest: FakePullRequest) => FakePullRequest,
-) =>
-  EffectRecord.map(open, (pullRequest) =>
-    pullRequest.number === number ? update(pullRequest) : pullRequest,
-  );
 
 /** The `GitHub` client of the fake GitHub. */
 export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
@@ -67,13 +40,15 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
   const onMerge = (number: PullRequestNumber) =>
     Effect.flatMap(Ref.get(state), ({ options }) => options.onMerge?.(number) ?? Effect.void);
   return {
-    // GitHub rejects adding to a stack that doesn't exist, or a pull request in another stack.
+    ...fakeAutoMergeRequests(state, record),
+    // GitHub rejects adding to a stack that doesn't exist, or a pull request that is in another stack
+    // or has auto-merge on.
     addToStack: (number, pullRequests) =>
-      Effect.flatMap(Ref.get(state), ({ stacks }) => {
+      Effect.flatMap(Ref.get(state), ({ open, stacks }) => {
         if (!EffectArray.some(stacks, (stack) => stack.number === number)) {
           return rejected(`POST /stacks/${number}/add`, 404);
         }
-        if (inAStack(stacks, pullRequests)) {
+        if (inAStack(stacks, pullRequests) || withAutoMerge(open, pullRequests)) {
           return rejected(`POST /stacks/${number}/add`, 422);
         }
         return record(`add ${listed(pullRequests)} to #${number}`, (current) => ({
@@ -131,14 +106,22 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
           created: current.created + 1,
           open: {
             ...current.open,
-            [head]: { base, body, draft, head: `head of ${head}`, number, title },
+            [head]: {
+              autoMerge: Option.none(),
+              base,
+              body,
+              draft,
+              head: `head of ${head}`,
+              number,
+              title,
+            },
           },
         })).pipe(Effect.as(number));
       }),
-    // GitHub rejects a stack with a pull request already in another.
+    // GitHub rejects a stack with a pull request that is in another or has auto-merge on.
     createStack: (pullRequests) =>
-      Effect.flatMap(Ref.get(state), ({ stacks }) => {
-        if (inAStack(stacks, pullRequests)) {
+      Effect.flatMap(Ref.get(state), ({ open, stacks }) => {
+        if (inAStack(stacks, pullRequests) || withAutoMerge(open, pullRequests)) {
           return rejected("POST /stacks", 422);
         }
         const number = StackNumberSchema.make(
@@ -153,7 +136,7 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
     latestChecks: (commit) => read(({ options: { checks = {} } }) => checks[commit] ?? []),
     markReadyForReview: (number) =>
       Effect.flatMap(Ref.get(state), ({ open }) =>
-        EffectArray.some(EffectRecord.values(open), (pullRequest) => pullRequest.number === number)
+        Option.isSome(openNumbered(open, number))
           ? record(`publish #${number}`, (current) => ({
               ...current,
               open: updateOpen(current.open, number, (pullRequest) => ({
@@ -194,11 +177,21 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
             reason: `couldn't read the rules of ${branch}: GET /branches/${branch} returned 404`,
           },
       ),
+    // GitHub merges a pull request with auto-merge as soon as it can. Only `main` has requirements.
     setBase: (number, base) =>
-      record(`base #${number} → ${base}`, (current) => ({
-        ...current,
-        open: updateOpen(current.open, number, (pullRequest) => ({ ...pullRequest, base })),
-      })),
+      Effect.gen(function* () {
+        yield* record(`base #${number} → ${base}`, (current) => ({
+          ...current,
+          open: updateOpen(current.open, number, (pullRequest) => ({ ...pullRequest, base })),
+        }));
+        const { open } = yield* Ref.get(state);
+        if (base !== "main" && withAutoMerge(open, [number])) {
+          yield* record(`GitHub merged #${number} into ${base}`, (current) => ({
+            ...current,
+            open: EffectRecord.filter(current.open, (pullRequest) => pullRequest.number !== number),
+          }));
+        }
+      }),
     setDescription: (number, { body, title }) =>
       record(`describe #${number} as ${title}`, (current) => ({
         ...current,
@@ -217,14 +210,25 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
           ),
         ),
       ),
+    // GitHub turns off the stack's auto-merge.
     unstack: (number) =>
       Effect.flatMap(Ref.get(state), ({ stacks }) =>
-        EffectArray.some(stacks, (stack) => stack.number === number)
-          ? record(`unstack #${number}`, (current) => ({
-              ...current,
-              stacks: EffectArray.filter(current.stacks, (stack) => stack.number !== number),
-            }))
-          : rejected(`POST /stacks/${number}/unstack`, 404),
+        Option.match(
+          EffectArray.findFirst(stacks, (stack) => stack.number === number),
+          {
+            onNone: () => rejected(`POST /stacks/${number}/unstack`, 404),
+            onSome: ({ unmerged }) =>
+              record(`unstack #${number}`, (current) => ({
+                ...current,
+                open: EffectRecord.map(current.open, (pullRequest) =>
+                  unmerged.includes(pullRequest.number)
+                    ? { ...pullRequest, autoMerge: Option.none() }
+                    : pullRequest,
+                ),
+                stacks: EffectArray.filter(current.stacks, (stack) => stack.number !== number),
+              })),
+          },
+        ),
       ),
   };
 };

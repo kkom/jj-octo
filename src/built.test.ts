@@ -28,6 +28,7 @@ const pullRequestOfA = ({ path: requestPath }: InterceptedRequest) =>
   requestPath === "/repos/owner/name/pulls?head=owner%3Aa&state=open"
     ? [
         {
+          auto_merge: null,
           base: { ref: "main" },
           body: "",
           draft: true,

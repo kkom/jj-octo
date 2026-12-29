@@ -1,17 +1,20 @@
 import { expect } from "bun:test";
 
-import { Array as EffectArray, Effect, Result, Schema } from "effect";
+import { Array as EffectArray, Effect, Result } from "effect";
 
 import { withEnvironment } from "../../testing/environment";
-import { callGitHub, gitHubThroughProxy, workflowRun } from "../../testing/github-client";
-import { InterceptingProxy, Reply } from "../../testing/intercepting-proxy";
+import {
+  bodiesSent,
+  callGitHub,
+  gitHubThroughProxy,
+  workflowRun,
+} from "../../testing/github-client";
+import { Reply } from "../../testing/intercepting-proxy";
 import { layer } from "../../testing/it-effect";
 import { pullRequest } from "../../testing/pull-requests";
 import { MarkReadyForReview } from "./documents";
 import { GitHubFailed } from "./failure";
 import { PullRequestNumberSchema, WorkflowRunIdSchema } from "./types";
-
-const decodeJson = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Unknown));
 
 const runsPath = (page: number) =>
   `/repos/owner/name/actions/runs?branch=claude%2Fa&head_sha=abc&per_page=100&page=${page}`;
@@ -138,17 +141,6 @@ layer(gitHubThroughProxy)("cancelRun", (it) => {
       });
     }));
 });
-
-// The JSON bodies of the requests GitHub received at the path, or at every path.
-const bodiesSent = (path?: string) =>
-  InterceptingProxy.use(({ requests }) => requests).pipe(
-    Effect.map((requests) =>
-      EffectArray.map(
-        EffectArray.filter(requests, (request) => path === undefined || request.path === path),
-        ({ body }) => Result.getOrThrow(decodeJson(body)),
-      ),
-    ),
-  );
 
 layer(gitHubThroughProxy)("closing a pull request", (it) => {
   it("sets the pull request's state to closed, then comments on its issue", () =>

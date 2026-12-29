@@ -1,4 +1,4 @@
-import { Array as EffectArray, Effect, Schedule } from "effect";
+import { Array as EffectArray, Effect, Schedule, String as EffectString } from "effect";
 import { HttpClientRequest } from "effect/http";
 
 import { GitHubFailed } from "./failure";
@@ -29,7 +29,9 @@ export const onceStackSettles = <A, R>(
   Effect.retry(request, {
     schedule: Schedule.spaced("2 seconds"),
     times: 10,
-    while: ({ status }) => status === 409,
+    // REST says so with the status, and GraphQL in the message.
+    while: ({ message, status }) =>
+      status === 409 || EffectString.includes("stack operation is in progress")(message),
   });
 
 export const stackWrites = (

@@ -65,6 +65,20 @@ layer(gitHubThroughProxy)("changing a stack", (it) => {
     {
       change: (github: GitHub["Service"]) =>
         github
+          .enableAutoMerge(PullRequestNumberSchema.make(7), "squash")
+          .pipe(withEnvironment({ CLAUDE_CODE_REMOTE: "true" })),
+      request: "PUT api.github.com/repos/owner/name/pulls/7/ccr/auto_merge",
+    },
+    {
+      change: (github: GitHub["Service"]) =>
+        github
+          .disableAutoMerge(PullRequestNumberSchema.make(7))
+          .pipe(withEnvironment({ CLAUDE_CODE_REMOTE: "true" })),
+      request: "DELETE api.github.com/repos/owner/name/pulls/7/ccr/auto_merge",
+    },
+    {
+      change: (github: GitHub["Service"]) =>
+        github
           .markReadyForReview(PullRequestNumberSchema.make(7))
           .pipe(withEnvironment({ CLAUDE_CODE_REMOTE: "true" })),
       request: "POST api.github.com/repos/owner/name/pulls/7/ccr/ready_for_review",

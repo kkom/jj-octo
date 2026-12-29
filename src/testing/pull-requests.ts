@@ -27,8 +27,9 @@ export const stackOf = (...unmerged: readonly number[]): readonly RemoteStack[] 
 /** A pull request that the fake GitHub holds, which takes its stack from the stacks it holds. */
 export type FakePullRequest = Omit<PullRequest, "stack">;
 
-/** An open draft pull request with no body. */
+/** An open draft pull request with no body, and with auto-merge off. */
 export const openPullRequest = (base: string, number: number, title: string): FakePullRequest => ({
+  autoMerge: Option.none(),
   base,
   body: "",
   draft: true,

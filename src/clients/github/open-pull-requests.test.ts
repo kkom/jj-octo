@@ -5,7 +5,12 @@ import { Array as EffectArray, Effect, Option, Order } from "effect";
 import { callGitHub, gitHubThroughProxy } from "../../testing/github-client";
 import { type InterceptedRequest, Reply } from "../../testing/intercepting-proxy";
 import { layer } from "../../testing/it-effect";
-import { type OpenPullRequest, PullRequestNumberSchema, StackNumberSchema } from "./types";
+import {
+  type MergeMethod,
+  type OpenPullRequest,
+  PullRequestNumberSchema,
+  StackNumberSchema,
+} from "./types";
 
 const branchPath = (branch: string) => `/repos/owner/name/pulls?head=owner%3A${branch}&state=open`;
 const STACK_PATH = "/repos/owner/name/stacks/7";
@@ -20,6 +25,7 @@ const fromBranch = (
   }: { readonly draft?: boolean; readonly state?: "closed" | "open" } = {},
 ) => ({
   github: {
+    auto_merge: null,
     base: { ref: `base of ${branch}` },
     body: null,
     draft,
@@ -120,24 +126,34 @@ layer(gitHubThroughProxy)("openPullRequestsFrom", (it) => {
 });
 
 layer(gitHubThroughProxy)("openPullRequest", (it) => {
-  const read = { ...a.read, body: "", title: "Pull request 1" };
-
   it.each([
     {
-      does: "reads the stack's number",
-      stack: { number: 7 },
-      stackRead: Option.some(StackNumberSchema.make(7)),
+      has: "auto-merge",
+      listed: {
+        auto_merge: {
+          commit_message: null,
+          commit_title: null,
+          enabled_by: { login: "kkom" },
+          merge_method: "squash",
+        },
+        stack: null,
+      },
+      read: { autoMerge: Option.some<MergeMethod>("squash"), stack: Option.none() },
     },
-    { does: "reads a pull request outside a stack", stack: null, stackRead: Option.none() },
-  ])("$does", ({ stack, stackRead }) =>
+    {
+      has: "a stack",
+      listed: { auto_merge: null, stack: { number: 7 } },
+      read: { autoMerge: Option.none(), stack: Option.some(StackNumberSchema.make(7)) },
+    },
+  ])("reads a pull request with $has", ({ listed, read }) =>
     Effect.gen(function* () {
       const outcome = yield* callGitHub(
-        () => [{ ...a.github, stack }],
+        () => [{ ...a.github, ...listed }],
         (github) => github.openPullRequest("a"),
       );
       expect(outcome).toStrictEqual({
         requests: [get(branchPath("a"))],
-        result: Option.some({ ...read, stack: stackRead }),
+        result: Option.some({ ...a.read, ...read, body: "", title: "Pull request 1" }),
       });
     }),
   );

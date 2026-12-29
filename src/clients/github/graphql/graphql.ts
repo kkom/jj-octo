@@ -4,6 +4,32 @@ import type { DocumentTypeDecoration } from '@graphql-typed-document-node/core';
 type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
+/** Represents available types of methods to use when merging a pull request. */
+export type PullRequestMergeMethod =
+  /** Add all commits from the head branch to the base branch with a merge commit. */
+  | 'MERGE'
+  /** Add all commits from the head branch onto the base branch individually. */
+  | 'REBASE'
+  /** Combine all commits from the head branch into a single commit in the base branch. */
+  | 'SQUASH';
+
+export type DisableAutoMergeMutationVariables = Exact<{
+  pullRequestId: string | number;
+  includeStack: boolean;
+}>;
+
+
+export type DisableAutoMergeMutation = { disablePullRequestAutoMerge: { pullRequest: { number: number } | null } | null };
+
+export type EnableAutoMergeMutationVariables = Exact<{
+  pullRequestId: string | number;
+  mergeMethod: PullRequestMergeMethod;
+  includeStack: boolean;
+}>;
+
+
+export type EnableAutoMergeMutation = { enablePullRequestAutoMerge: { pullRequest: { number: number } | null } | null };
+
 export type MarkReadyForReviewMutationVariables = Exact<{
   pullRequestId: string | number;
 }>;
@@ -30,6 +56,32 @@ export class TypedDocumentString<TResult, TVariables>
   }
 }
 
+export const DisableAutoMergeDocument = new TypedDocumentString(`
+    mutation DisableAutoMerge($pullRequestId: ID!, $includeStack: Boolean!) {
+  disablePullRequestAutoMerge(
+    input: { pullRequestId: $pullRequestId, includeStack: $includeStack }
+  ) {
+    pullRequest {
+      number
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<DisableAutoMergeMutation, DisableAutoMergeMutationVariables>;
+export const EnableAutoMergeDocument = new TypedDocumentString(`
+    mutation EnableAutoMerge($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!, $includeStack: Boolean!) {
+  enablePullRequestAutoMerge(
+    input: {
+      pullRequestId: $pullRequestId
+      mergeMethod: $mergeMethod
+      includeStack: $includeStack
+    }
+  ) {
+    pullRequest {
+      number
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<EnableAutoMergeMutation, EnableAutoMergeMutationVariables>;
 export const MarkReadyForReviewDocument = new TypedDocumentString(`
     mutation MarkReadyForReview($pullRequestId: ID!) {
   markPullRequestReadyForReview(input: { pullRequestId: $pullRequestId }) {
