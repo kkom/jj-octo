@@ -29,70 +29,77 @@ const wanted = (...numbers: readonly (number | undefined)[]) =>
 describe("mustDissolve", () => {
   it.each([
     {
-      basesMove: false,
       dissolves: false,
       existing: Option.none(),
+      moving: [],
       order: wanted(1, 2),
       when: "no stack exists",
     },
     {
-      basesMove: false,
       dissolves: false,
       existing: Option.some(stackNumbered(7, 1, 2)),
+      moving: [],
       order: wanted(1, 2),
       when: "the stack is in the wanted order",
     },
     {
-      basesMove: false,
       dissolves: false,
       existing: Option.some(stackNumbered(7, 1, 2)),
-      order: wanted(1, 2),
+      moving: [],
+      order: wanted(1, 2, undefined),
       when: "pull requests are added on top",
     },
     {
-      basesMove: false,
       dissolves: false,
       existing: Option.some(stackNumbered(7, 1, 2, 3)),
+      moving: [],
       order: wanted(1, 2),
       when: "only the bottom part is wanted",
     },
     {
-      basesMove: false,
       dissolves: true,
       existing: Option.some(stackNumbered(7, 1, 2, 3)),
+      moving: [],
       order: wanted(1, 3, 2),
       when: "the order changed",
     },
     {
-      basesMove: false,
       dissolves: true,
       existing: Option.some(stackNumbered(7, 1, 2, 3)),
+      moving: [],
       order: wanted(1, 3),
       when: "a change was dropped",
     },
     {
-      basesMove: false,
       dissolves: true,
       existing: Option.some(stackNumbered(7, 1, 2)),
+      moving: [],
       order: wanted(1, undefined, 2),
       when: "a change was inserted",
     },
     {
-      basesMove: true,
       dissolves: true,
       existing: Option.some(stackNumbered(7, 1, 2)),
+      moving: pullRequests(2),
       order: wanted(1, 2),
-      when: "a base has to move",
+      when: "a base in the stack has to move",
     },
     {
-      basesMove: false,
+      dissolves: false,
+      existing: Option.some(stackNumbered(7, 1, 2)),
+      moving: pullRequests(3),
+      order: wanted(1, 2, 3),
+      when: "a pull request from outside the stack moves on top",
+    },
+    {
       dissolves: true,
       existing: Option.some(stackNumbered(7)),
+      moving: [],
       order: wanted(4, 5),
       when: "every pull request of it merged",
     },
-  ])("when $when", ({ basesMove, dissolves, existing, order }) => {
-    expect(mustDissolve(existing, order, basesMove)).toBe(dissolves);
+  ])("when $when", ({ dissolves, existing, moving, order }) => {
+    expect(mustDissolve(existing, order, moving)).toBe(dissolves);
   });
 });
 

@@ -13,7 +13,14 @@ import { downstackChanges, withoutConflicts } from "./chain";
 import { anyOf, bookmarkRevset, bookmarksAt, type NotAStack, type StackChange } from "./changes";
 import { type DescriptionConflict, descriptionsOf, syncDescription } from "./descriptions";
 import { basesFor, mustDissolve, titleAndBody } from "./plan";
-import { checkPush, pushAndRegister, recordAgreed, type SyncedChange } from "./push-and-register";
+import {
+  baseMoves,
+  checkPush,
+  numberOf,
+  pushAndRegister,
+  recordAgreed,
+  type SyncedChange,
+} from "./push-and-register";
 import type { NotCombined } from "./reconcile";
 import { type SeveralStacks, stackContaining, unmergedOf } from "./stacks";
 import { type BranchesDeleted, type ConflictsWithTrunk, syncStack } from "./sync-stack";
@@ -128,13 +135,10 @@ export const push = (
     const syncedTargets = yield* bookmarkTargets;
     // Before anything changes on GitHub, so a change that jj won't push leaves GitHub as it was.
     yield* checkPush(bookmarks, syncedTargets);
-    const moving = EffectArray.flatMap(found, ({ base, pullRequest }) =>
-      Option.toArray(Option.filter(pullRequest, (current) => current.base !== base)),
+    const moving = EffectArray.getSomes(
+      EffectArray.map(EffectArray.filter(changes, baseMoves), numberOf),
     );
-    const wanted = EffectArray.map(found, ({ pullRequest }) =>
-      Option.map(pullRequest, ({ number }) => number),
-    );
-    const dissolve = mustDissolve(existing, wanted, moving.length > 0);
+    const dissolve = mustDissolve(existing, EffectArray.map(changes, numberOf), moving);
     const abandoned = yield* abandonedPullRequests(
       EffectArray.difference(
         unmergedOf(existing),
@@ -144,10 +148,9 @@ export const push = (
     );
     const pause = yield* autoMergePause({
       abandoned: EffectArray.map(abandoned, ({ pullRequest }) => pullRequest),
-      bottom: EffectArray.head(found).pipe(
-        Option.flatMap(({ pullRequest }) => pullRequest),
-        Option.filter(({ base }) => base === trunk),
-        Option.map(({ number }) => number),
+      bottom: EffectArray.head(changes).pipe(
+        Option.filter((change) => !baseMoves(change)),
+        Option.flatMap(numberOf),
       ),
       dissolve,
       stack: existing,
@@ -167,7 +170,6 @@ export const push = (
             dissolve,
             draft,
             existing,
-            moving,
             targets: syncedTargets,
             trunk,
           }),

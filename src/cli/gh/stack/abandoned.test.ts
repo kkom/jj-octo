@@ -47,7 +47,6 @@ layer(Layer.merge(pushedStack("a", "b", "c"), fakeGitHub))(
           "close #2",
           `comment on #2: ${CLOSED_COMMENT}`,
           "unstack #7",
-          "base #3 → main",
           "base #3 → a",
           "create stack 1,3",
         ]);

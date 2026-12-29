@@ -5,8 +5,13 @@ import type { ListedPullRequest, PullRequestNumber, RemoteStack } from "../clien
 import type { FakeGitHubOptions } from "./fake-github";
 import type { FakePullRequest } from "./pull-requests";
 
+/** The commits of each branch that the trunk lacks, newest first, by branch name. */
+export type PushedBranches = Readonly<Record<string, readonly string[]>>;
+
 /** What the fake GitHub holds. */
 export interface State {
+  /** The branches that `receivePush` received. */
+  readonly branches: PushedBranches;
   readonly calls: readonly string[];
   /** How many pull requests the fake opened. */
   readonly created: number;
@@ -41,6 +46,17 @@ export const openNumbered = (
 ): Option.Option<FakePullRequest> =>
   EffectArray.findFirst(EffectRecord.values(open), (pullRequest) => pullRequest.number === number);
 
+/** Whether GitHub lacks the branch. Without a push received, the fake can't tell, and says no. */
+export const lacksBranch = (branches: PushedBranches, branch: string): boolean =>
+  !EffectRecord.isEmptyReadonlyRecord(branches) && branches[branch] === undefined;
+
+/** Whether the base has every commit of the pull request. */
+export const containsHead = (
+  branches: PushedBranches,
+  base: string,
+  { head }: Pick<FakePullRequest, "head">,
+): boolean => branches[base]?.includes(head) ?? false;
+
 export const withAutoMerge = (
   open: Readonly<Record<string, FakePullRequest>>,
   pullRequests: readonly PullRequestNumber[],
@@ -49,6 +65,27 @@ export const withAutoMerge = (
     EffectRecord.values(open),
     ({ autoMerge, number }) => Option.isSome(autoMerge) && pullRequests.includes(number),
   );
+
+/**
+ * Whether GitHub takes the pull requests, bottom to top, into a stack above `below`: none is in a
+ * stack or has auto-merge on, and each is based on the branch of the one before it.
+ */
+export const canStack = (
+  { open, stacks }: Pick<State, "open" | "stacks">,
+  pullRequests: readonly PullRequestNumber[],
+  below: readonly PullRequestNumber[] = [],
+): boolean => {
+  const chain = EffectArray.map([...below.slice(-1), ...pullRequests], (number) =>
+    EffectRecord.findFirst(open, (one) => one.number === number),
+  );
+  return (
+    !inAStack(stacks, pullRequests) &&
+    !withAutoMerge(open, pullRequests) &&
+    EffectArray.every(EffectArray.zip(chain, chain.slice(1)), ([lower, upper]) =>
+      Option.exists(lower, ([branch]) => Option.exists(upper, ([, { base }]) => base === branch)),
+    )
+  );
+};
 
 export const updateOpen = (
   open: Readonly<Record<string, FakePullRequest>>,

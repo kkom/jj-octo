@@ -19,7 +19,10 @@ import {
 } from "../clients/github/types";
 import { fakeAutoMergeRequests } from "./fake-auto-merge";
 import {
+  canStack,
+  containsHead,
   inAStack,
+  lacksBranch,
   openNumbered,
   rejected,
   stackHolding,
@@ -43,14 +46,13 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
     Effect.flatMap(Ref.get(state), ({ options }) => options.onMerge?.(number) ?? Effect.void);
   return {
     ...fakeAutoMergeRequests(state, record),
-    // GitHub rejects adding to a stack that doesn't exist, or a pull request that is in another stack
-    // or has auto-merge on.
     addToStack: (number, pullRequests) =>
-      Effect.flatMap(Ref.get(state), ({ open, stacks }) => {
-        if (!EffectArray.some(stacks, (stack) => stack.number === number)) {
+      Effect.flatMap(Ref.get(state), (before) => {
+        const target = EffectArray.findFirst(before.stacks, (stack) => stack.number === number);
+        if (Option.isNone(target)) {
           return rejected(`POST /stacks/${number}/add`, 404);
         }
-        if (inAStack(stacks, pullRequests) || withAutoMerge(open, pullRequests)) {
+        if (!canStack(before, pullRequests, target.value.unmerged)) {
           return rejected(`POST /stacks/${number}/add`, 422);
         }
         return record(`add ${listed(pullRequests)} to #${number}`, (current) => ({
@@ -123,21 +125,20 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
               base,
               body,
               draft,
-              head: `head of ${head}`,
+              head: current.branches[head]?.[0] ?? `head of ${head}`,
               number,
               title,
             },
           },
         })).pipe(Effect.as(number));
       }),
-    // GitHub rejects a stack with a pull request that is in another or has auto-merge on.
     createStack: (pullRequests) =>
-      Effect.flatMap(Ref.get(state), ({ open, stacks }) => {
-        if (inAStack(stacks, pullRequests) || withAutoMerge(open, pullRequests)) {
+      Effect.flatMap(Ref.get(state), (before) => {
+        if (!canStack(before, pullRequests)) {
           return rejected("POST /stacks", 422);
         }
         const number = StackNumberSchema.make(
-          Math.max(7, ...EffectArray.map(stacks, (stack) => stack.number)) + 1,
+          Math.max(7, ...EffectArray.map(before.stacks, (stack) => stack.number)) + 1,
         );
         return record(`create stack ${listed(pullRequests)}`, (current) => ({
           ...current,
@@ -189,14 +190,23 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
             reason: `couldn't read the rules of ${branch}: GET /branches/${branch} returned 404`,
           },
       ),
-    // GitHub merges a pull request with auto-merge as soon as it can. Only `main` has requirements.
+    // GitHub rejects a base change in a stack, a base that has every commit of the pull request, and
+    // a base that it doesn't have. It merges a pull request with auto-merge as soon as it can. Only
+    // `main` has requirements.
     setBase: (number, base) =>
       Effect.gen(function* () {
+        const { branches, open, stacks } = yield* Ref.get(state);
+        if (
+          inAStack(stacks, [number]) ||
+          lacksBranch(branches, base) ||
+          Option.exists(openNumbered(open, number), (one) => containsHead(branches, base, one))
+        ) {
+          return yield* rejected(`PATCH /pulls/${number}`, 422);
+        }
         yield* record(`base #${number} → ${base}`, (current) => ({
           ...current,
           open: updateOpen(current.open, number, (pullRequest) => ({ ...pullRequest, base })),
         }));
-        const { open } = yield* Ref.get(state);
         if (base !== "main" && withAutoMerge(open, [number])) {
           yield* record(`GitHub merged #${number} into ${base}`, (current) => ({
             ...current,
