@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
 
-import { Effect, Layer } from "effect";
+import { Array as EffectArray, Effect, Layer } from "effect";
 
 import {
   addCommitOnGitHub,
@@ -15,10 +15,11 @@ import {
   ScratchRepository,
   scratchRepository,
 } from "../../testing/scratch-repository";
-import { submitting } from "../../testing/submit";
+import { failureOf, submitting } from "../../testing/submit";
 import { syncing } from "../../testing/sync";
 import { addWorkspace } from "../../testing/workspace";
-import { bookmarkRevset, exactPattern } from "./stack/changes";
+import { bookmarkRevset, exactPattern, NotAStack } from "./stack/changes";
+import { DescriptionConflict } from "./stack/descriptions";
 
 // The commands on a stack with a bookmark whose name jj prints in quotes.
 
@@ -89,6 +90,44 @@ layer(Layer.merge(pushedStack(QUOTED, "b"), pullRequestsOnGitHub))(
         yield* syncing();
         const log = yield* repository.log;
         expect(log).toStrictEqual([`${QUOTED} [${QUOTED}]`, "b [b]"]);
+      }));
+
+    it("quotes the name in the command that settles a description conflict", () =>
+      Effect.gen(function* () {
+        const repository = yield* ScratchRepository;
+        yield* repository.jj("describe", "-r", bookmarkRevset(QUOTED), "-m", "locally");
+        yield* setUpGitHub({ open: { [QUOTED]: openPullRequest("main", 1, "on GitHub") } });
+        const failure = yield* failureOf(bookmarkRevset(QUOTED));
+        expect(failure).toStrictEqual(
+          DescriptionConflict.make({
+            message: EffectArray.join(
+              [
+                `the description of ${QUOTED} changed here and in #1, in the same lines:`,
+                "",
+                "<<<<<<< local",
+                "locally",
+                "=======",
+                "on GitHub",
+                ">>>>>>> GitHub",
+                "",
+                `Write the one to keep with \`jj describe -r '"${QUOTED}"'\`, then run \`jj gh submit --overwrite-descriptions\`.`,
+              ],
+              "\n",
+            ),
+          }),
+        );
+      }));
+
+    it("quotes the name in the command that tracks an untracked bookmark", () =>
+      Effect.gen(function* () {
+        const repository = yield* ScratchRepository;
+        yield* repository.jj("bookmark", "untrack", exactPattern(QUOTED), "--remote", "origin");
+        const failure = yield* failureOf(bookmarkRevset(QUOTED));
+        expect(failure).toStrictEqual(
+          NotAStack.make({
+            message: `\`${bookmarkRevset(QUOTED)}\` is immutable, since untracked remote bookmarks are on it or above it: "${QUOTED}"@origin; run \`jj bookmark track '"${QUOTED}"' --remote origin\``,
+          }),
+        );
       }));
 
     it("abandons the merged change in a sync, and forgets its bookmark", () =>

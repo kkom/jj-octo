@@ -71,7 +71,7 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))(
           stderr: [
             "merging #1",
             "merged up to #1",
-            "left the stack as it was: `a` is immutable, since untracked remote bookmarks are on it or above it: b@origin; run `jj bookmark track b@origin`; once it's mutable, run `jj gh sync`, with `--all-workspaces` where only other workspaces' working copies are on the stack",
+            "left the stack as it was: `a` is immutable, since untracked remote bookmarks are on it or above it: b@origin; run `jj bookmark track b --remote origin`; once it's mutable, run `jj gh sync`, with `--all-workspaces` where only other workspaces' working copies are on the stack",
           ],
         });
       }));
@@ -102,7 +102,7 @@ layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge, at the bottom of t
       expect(failure).toStrictEqual(
         NotAStack.make({
           message:
-            "`c` or a change below it is immutable, since untracked remote bookmarks are on it or above it: b@origin; run `jj bookmark track b@origin`",
+            "`c` or a change below it is immutable, since untracked remote bookmarks are on it or above it: b@origin; run `jj bookmark track b --remote origin`",
         }),
       );
     }));

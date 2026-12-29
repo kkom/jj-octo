@@ -7,6 +7,7 @@ import {
   Schema,
   String as EffectString,
 } from "effect";
+import { CommandLine } from "effect/process";
 
 import { Git, type GitFailed } from "../../../clients/git";
 import type { PullRequest } from "../../../clients/github/types";
@@ -19,6 +20,7 @@ import {
   descriptionSyncFor,
   normalizedDescription,
 } from "./plan";
+import { symbolOf } from "./quoting";
 import { appendTrailers, splitTrailers } from "./trailers";
 
 export class DescriptionConflict extends Schema.TaggedError<
@@ -219,7 +221,7 @@ export const syncDescription = (
                   "",
                   merged.text,
                   "",
-                  `Write the one to keep with \`jj describe -r ${bookmark}\`, then run \`jj gh submit --overwrite-descriptions\`.`,
+                  `Write the one to keep with \`${CommandLine.display(["jj", "describe", "-r", symbolOf(bookmark)])}\`, then run \`jj gh submit --overwrite-descriptions\`.`,
                 ],
                 "\n",
               ),
