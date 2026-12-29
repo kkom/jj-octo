@@ -24,8 +24,11 @@ export const stackOf = (...unmerged: readonly number[]): readonly RemoteStack[] 
   stackNumbered(7, ...unmerged),
 ];
 
+/** A pull request that the fake GitHub holds, which takes its stack from the stacks it holds. */
+export type FakePullRequest = Omit<PullRequest, "stack">;
+
 /** An open draft pull request with no body. */
-export const openPullRequest = (base: string, number: number, title: string): PullRequest => ({
+export const openPullRequest = (base: string, number: number, title: string): FakePullRequest => ({
   base,
   body: "",
   draft: true,
@@ -35,13 +38,13 @@ export const openPullRequest = (base: string, number: number, title: string): Pu
 });
 
 /** #1 for `a` against `main`, and #2 for `b` against `a`. */
-export const openPullRequestsAB: Readonly<Record<"a" | "b", PullRequest>> = {
+export const openPullRequestsAB: Readonly<Record<"a" | "b", FakePullRequest>> = {
   a: openPullRequest("main", 1, "a"),
   b: openPullRequest("a", 2, "b"),
 };
 
 /** `openPullRequestsAB`, and #3 for `c` against `b`. */
-export const openPullRequestsABC: Readonly<Record<"a" | "b" | "c", PullRequest>> = {
+export const openPullRequestsABC: Readonly<Record<"a" | "b" | "c", FakePullRequest>> = {
   ...openPullRequestsAB,
   c: openPullRequest("b", 3, "c"),
 };

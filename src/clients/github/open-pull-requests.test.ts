@@ -5,7 +5,7 @@ import { Array as EffectArray, Effect, Option, Order } from "effect";
 import { callGitHub, gitHubThroughProxy } from "../../testing/github-client";
 import { type InterceptedRequest, Reply } from "../../testing/intercepting-proxy";
 import { layer } from "../../testing/it-effect";
-import { type OpenPullRequest, PullRequestNumberSchema } from "./types";
+import { type OpenPullRequest, PullRequestNumberSchema, StackNumberSchema } from "./types";
 
 const branchPath = (branch: string) => `/repos/owner/name/pulls?head=owner%3A${branch}&state=open`;
 const STACK_PATH = "/repos/owner/name/stacks/7";
@@ -117,4 +117,28 @@ layer(gitHubThroughProxy)("openPullRequestsFrom", (it) => {
         result: [Option.some(a.read)],
       });
     }));
+});
+
+layer(gitHubThroughProxy)("openPullRequest", (it) => {
+  const read = { ...a.read, body: "", title: "Pull request 1" };
+
+  it.each([
+    {
+      does: "reads the stack's number",
+      stack: { number: 7 },
+      stackRead: Option.some(StackNumberSchema.make(7)),
+    },
+    { does: "reads a pull request outside a stack", stack: null, stackRead: Option.none() },
+  ])("$does", ({ stack, stackRead }) =>
+    Effect.gen(function* () {
+      const outcome = yield* callGitHub(
+        () => [{ ...a.github, stack }],
+        (github) => github.openPullRequest("a"),
+      );
+      expect(outcome).toStrictEqual({
+        requests: [get(branchPath("a"))],
+        result: Option.some({ ...read, stack: stackRead }),
+      });
+    }),
+  );
 });

@@ -3,7 +3,6 @@ import { Array as EffectArray, Context, Effect, Layer, Record as EffectRecord, R
 import { GitHub } from "../clients/github/client";
 import type {
   Check,
-  PullRequest,
   ListedPullRequest,
   PullRequestNumber,
   RemoteStack,
@@ -11,6 +10,7 @@ import type {
 } from "../clients/github/types";
 import { fakeGitHubClient, type State } from "./fake-github-client";
 import {
+  type FakePullRequest,
   openPullRequest,
   openPullRequestsAB,
   openPullRequestsABC,
@@ -47,7 +47,7 @@ export interface FakeGitHubOptions<R = never> {
 
 export interface FakeGitHubSetUp<R = never> extends FakeGitHubOptions<R> {
   /** The open pull requests, by head branch. */
-  readonly open?: Readonly<Record<string, PullRequest>>;
+  readonly open?: Readonly<Record<string, FakePullRequest>>;
   readonly stacks?: readonly RemoteStack[];
 }
 
@@ -69,7 +69,7 @@ export class FakeGitHub extends Context.Service<
      * and drops it from its stack. With `deleted`, retargets the pull requests based on `branch` to
      * `into`. Returns the pull request as it was open, and dies where there is none.
      */
-    readonly recordMerge: (merge: RecordedMerge) => Effect.Effect<PullRequest>;
+    readonly recordMerge: (merge: RecordedMerge) => Effect.Effect<FakePullRequest>;
     readonly setUp: (setUp: FakeGitHubSetUp) => Effect.Effect<void>;
   }
 >()("jj-octo/testing/fake-github/FakeGitHub") {}
@@ -90,7 +90,7 @@ export const fakeGitHub: Layer.Layer<FakeGitHub | GitHub> = Layer.unwrap(
         calls: Effect.map(Ref.get(state), ({ calls }) => calls),
         recordMerge: ({ branch, deleted, head, into }) =>
           Effect.flatten(
-            Ref.modify(state, (current): [Effect.Effect<PullRequest>, State] => {
+            Ref.modify(state, (current): [Effect.Effect<FakePullRequest>, State] => {
               const merging = current.open[branch];
               if (merging === undefined) {
                 return [

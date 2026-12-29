@@ -2,6 +2,8 @@ import { expect } from "bun:test";
 
 import { Effect, Layer, String as EffectString } from "effect";
 
+import { GitHub } from "../../../clients/github/client";
+import type { PullRequestNumber } from "../../../clients/github/types";
 import { JjFailed } from "../../../clients/jj";
 import {
   fakeGitHub,
@@ -10,7 +12,12 @@ import {
   setUpPullRequestsABC,
 } from "../../../testing/fake-github";
 import { layer } from "../../../testing/it-effect";
-import { openPullRequestsAB, stackNumbered, stackOf } from "../../../testing/pull-requests";
+import {
+  openPullRequestsAB,
+  pullRequests,
+  stackNumbered,
+  stackOf,
+} from "../../../testing/pull-requests";
 import { ScratchRepository, scratchRepository } from "../../../testing/scratch-repository";
 import { failureOf, submitting } from "../../../testing/submit";
 import { SeveralStacks } from "./stacks";
@@ -84,6 +91,25 @@ layer(Layer.merge(scratchRepository, fakeGitHub))("submit's stacks", (it) => {
       );
       const calls = yield* gitHubCalls;
       expect(calls).toStrictEqual([]);
+    }));
+
+  it("reads a stack once, however many of its pull requests are open", () =>
+    Effect.gen(function* () {
+      const repository = yield* ScratchRepository;
+      const github = yield* GitHub;
+      yield* repository.stack("a", "b", "c");
+      yield* setUpPullRequestsABC();
+      const reads: PullRequestNumber[] = [];
+      yield* submitting().pipe(
+        Effect.provideService(GitHub, {
+          ...github,
+          stackOf: (number) => {
+            reads.push(number);
+            return github.stackOf(number);
+          },
+        }),
+      );
+      expect(reads).toStrictEqual([...pullRequests(1)]);
     }));
 
   it("appends to the stack that's left once the other is dissolved", () =>

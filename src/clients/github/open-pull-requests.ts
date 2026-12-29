@@ -60,6 +60,7 @@ export const openPullRequestReads = (
           Option.map((listed) => ({
             ...openPullRequestOf(listed),
             body: listed.body ?? "",
+            stack: Option.fromNullishOr(listed.stack?.number),
             title: listed.title,
           })),
         ),
