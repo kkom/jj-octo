@@ -199,7 +199,8 @@ export const syncDescription = (
     const describe = (text: string) =>
       Effect.gen(function* () {
         const message = appendTrailers(text, trailers);
-        yield* jj.run(["describe", "-r", bookmarkRevset(bookmark), "-m", message]);
+        // In one argument, since jj takes a separate one that starts with a hyphen for an option.
+        yield* jj.run(["describe", "-r", bookmarkRevset(bookmark), `--message=${message}`]);
         // For the new commit, so undoing the rewording leaves the record unused.
         const [described = commitId] = yield* commitsAt(bookmarkRevset(bookmark), {
           ignoreWorkingCopy: true,
