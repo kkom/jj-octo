@@ -3,27 +3,19 @@ import { Array as EffectArray, Console, Effect, Option } from "effect";
 import type { Git, GitFailed } from "../../../clients/git";
 import { GitHub } from "../../../clients/github/client";
 import type { GitHubFailed } from "../../../clients/github/failure";
-import type { PullRequest, PullRequestNumber } from "../../../clients/github/types";
-import { Jj, type JjFailed } from "../../../clients/jj";
-import { PrDescriptions } from "../../../clients/pr-descriptions";
+import type { Jj, JjFailed } from "../../../clients/jj";
+import type { PrDescriptions } from "../../../clients/pr-descriptions";
 import { IGNORE_CLAUDE_CODE_FOOTER, readSetting } from "../../../settings";
 import { closeAbandoned } from "./abandoned";
 import { type BookmarkTargets, bookmarkTargets } from "./bookmark-targets";
 import { downstackChanges, withoutConflicts } from "./chain";
-import {
-  anyOf,
-  bookmarkRevset,
-  bookmarksAt,
-  exactPattern,
-  type NotAStack,
-  type StackChange,
-} from "./changes";
+import { anyOf, bookmarkRevset, bookmarksAt, type NotAStack, type StackChange } from "./changes";
 import { type DescriptionConflict, descriptionsOf, syncDescription } from "./descriptions";
 import { basesFor, mustDissolve, titleAndBody } from "./plan";
+import { pushAndRegister, recordAgreed, type SyncedChange } from "./push-and-register";
 import type { NotCombined } from "./reconcile";
-import { register, type SeveralStacks, stackContaining } from "./stacks";
+import { type SeveralStacks, stackContaining } from "./stacks";
 import { type BranchesDeleted, type ConflictsWithTrunk, syncStack } from "./sync-stack";
-import { splitTrailers } from "./trailers";
 import { type TrunkMismatch, trunkAndDownstack } from "./trunk";
 
 interface PushOptions {
@@ -36,18 +28,6 @@ interface PushOptions {
   readonly overwriteDescriptions: boolean;
 }
 
-interface SyncedPullRequest {
-  readonly pullRequest: PullRequest;
-  /** The change's description, where GitHub lacks it. */
-  readonly unsent: Option.Option<string>;
-}
-
-interface SyncedChange {
-  readonly base: string;
-  readonly change: StackChange;
-  readonly open: Option.Option<SyncedPullRequest>;
-}
-
 export type PushFailed =
   | DescriptionConflict
   | GitFailed
@@ -58,19 +38,6 @@ export type PushFailed =
   | TrunkMismatch;
 
 export type SubmitFailed = BranchesDeleted | ConflictsWithTrunk | NotCombined | PushFailed;
-
-/** Records an agreed description, for the commit that its bookmark has in `targets`. */
-const recordAgreed = (
-  targets: BookmarkTargets,
-  agreed: {
-    readonly bookmark: string;
-    readonly description: string;
-    readonly pullRequest: PullRequestNumber;
-  },
-) =>
-  PrDescriptions.use((records) =>
-    records.write({ ...agreed, commit: targets.get(agreed.bookmark)?.local ?? "" }),
-  );
 
 /**
  * Updates the open pull requests whose description GitHub lacks. Records each one at once, so
@@ -100,7 +67,6 @@ export const push = (
 ): Effect.Effect<void, PushFailed, Git | GitHub | Jj | PrDescriptions> =>
   Effect.gen(function* () {
     const github = yield* GitHub;
-    const jj = yield* Jj;
     const bookmarks = EffectArray.map(stack, ({ bookmark }) => bookmark);
     const bases = basesFor(bookmarks, trunk);
     const targets = yield* bookmarkTargets;
@@ -126,10 +92,9 @@ export const push = (
       ],
       { concurrency: "unbounded" },
     );
+    const open = EffectArray.getSomes(EffectArray.map(found, ({ pullRequest }) => pullRequest));
+    const openNumbers = EffectArray.map(open, ({ number }) => number);
     // Before syncing descriptions, which can rewrite changes, so a failure changes nothing.
-    const openNumbers = EffectArray.flatMap(found, ({ pullRequest }) =>
-      Option.toArray(Option.map(pullRequest, ({ number }) => number)),
-    );
     const existing = yield* stackContaining(openNumbers);
 
     // Before anything changes on GitHub, so a description conflict stops the whole submit. One at a
@@ -148,7 +113,7 @@ export const push = (
         base,
         change,
         open: Option.isNone(pullRequest)
-          ? Option.none<SyncedPullRequest>()
+          ? Option.none()
           : Option.some({
               pullRequest: pullRequest.value,
               unsent: yield* syncDescription(change, pullRequest.value, options),
@@ -173,77 +138,24 @@ export const push = (
     // by then.
     yield* sendDescriptions(changes, syncedTargets);
 
-    // Dissolves a stack that `mustDissolve` says doesn't fit.
-    const moving = EffectArray.flatMap(changes, ({ base, open }) =>
-      Option.isSome(open) && open.value.pullRequest.base !== base ? [open.value.pullRequest] : [],
+    const moving = EffectArray.flatMap(found, ({ base, pullRequest }) =>
+      Option.toArray(Option.filter(pullRequest, (current) => current.base !== base)),
     );
-    const wanted = EffectArray.map(changes, ({ open }) =>
-      Option.map(open, ({ pullRequest }) => pullRequest.number),
+    const wanted = EffectArray.map(found, ({ pullRequest }) =>
+      Option.map(pullRequest, ({ number }) => number),
     );
     const dissolve = mustDissolve(existing, wanted, moving.length > 0);
-    if (dissolve && Option.isSome(existing)) {
-      yield* github.unstack(existing.value.number);
-      yield* Console.error(`dissolved stack #${existing.value.number}`);
-    }
-
-    // GitHub closes a pull request as merged once its base contains its head, as after pushing one
-    // moved below its old base. Basing it on the trunk first prevents this, since its branch has
-    // commits the trunk lacks.
-    for (const { number } of EffectArray.filter(moving, ({ base }) => base !== trunk)) {
-      yield* github.setBase(number, trunk);
-    }
-    const moved = new Set(EffectArray.map(moving, ({ number }) => number));
-
-    // Jj creates a remote branch only for a bookmark that tracks it.
-    const untracked = EffectArray.filter(bookmarks, (name) => targets.get(name)?.tracked !== true);
-    if (untracked.length > 0) {
-      yield* jj.run([
-        "bookmark",
-        "track",
-        ...EffectArray.map(untracked, (bookmark) => exactPattern(bookmark)),
-        "--remote",
-        "origin",
-      ]);
-    }
-    yield* jj.run([
-      "git",
-      "push",
-      ...EffectArray.flatMap(bookmarks, (bookmark) => ["--bookmark", exactPattern(bookmark)]),
-    ]);
-
-    const numbers = [];
-    const drafts = [];
-    for (const { base, change, open } of changes) {
-      if (Option.isNone(open)) {
-        const created = yield* github.createPullRequest({
-          ...titleAndBody(splitTrailers(change.description).message),
-          base,
-          draft,
-          head: change.bookmark,
-        });
-        yield* Console.error(`opened #${created} for ${change.bookmark}`);
-        yield* recordAgreed(syncedTargets, {
-          bookmark: change.bookmark,
-          description: change.description,
-          pullRequest: created,
-        });
-        numbers.push(created);
-      } else {
-        const { draft: isDraft, number } = open.value.pullRequest;
-        if (moved.has(number) && base !== trunk) {
-          yield* github.setBase(number, base);
-        }
-        numbers.push(number);
-        if (isDraft) {
-          drafts.push(number);
-        }
-      }
-    }
-
-    yield* register(dissolve ? Option.none() : existing, numbers);
+    yield* pushAndRegister(changes, {
+      dissolve,
+      draft,
+      existing,
+      moving,
+      targets: syncedTargets,
+      trunk,
+    });
     // Last, so a failure here leaves every pull request open and the stack registered.
     if (!draft) {
-      for (const number of drafts) {
+      for (const { number } of EffectArray.filter(open, (pullRequest) => pullRequest.draft)) {
         yield* github.markReadyForReview(number);
         yield* Console.error(`published #${number}`);
       }
