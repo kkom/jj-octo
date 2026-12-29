@@ -217,10 +217,9 @@ const serveOrigin = ({
         const responder = yield* respond;
         const answer = responder(received);
         const { body, status } = answer instanceof Reply ? answer : new Reply(200, answer);
-        return HttpServerResponse.text(formatJson(body), {
-          contentType: "application/json",
-          status,
-        });
+        return status === 204
+          ? HttpServerResponse.empty()
+          : HttpServerResponse.text(formatJson(body), { contentType: "application/json", status });
       }).pipe(Effect.orDie),
     );
     return yield* Match.value(server.address).pipe(

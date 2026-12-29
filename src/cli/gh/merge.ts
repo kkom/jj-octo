@@ -3,7 +3,7 @@ import { Command, Flag } from "effect/cli";
 
 import { GitHub } from "../../clients/github/client";
 import type { GitHubFailed } from "../../clients/github/failure";
-import type { OpenPullRequest, PullRequestNumber } from "../../clients/github/types";
+import { numbered, type OpenPullRequest, type PullRequestNumber } from "../../clients/github/types";
 import type { Jj, JjFailed } from "../../clients/jj";
 import type { PrDescriptions } from "../../clients/pr-descriptions";
 import { asUserError, provideGitHubFromOrigin, revisionFlag, withHelp } from "../command";
@@ -29,12 +29,6 @@ export class NotMergeable extends Schema.TaggedError<
   NotMergeable,
   { readonly brand: unique symbol }
 >()("NotMergeable", { message: Schema.String }) {}
-
-const numbered = (pullRequests: readonly PullRequestNumber[]): string =>
-  EffectArray.join(
-    EffectArray.map(pullRequests, (number) => `#${number}`),
-    ", ",
-  );
 
 const SYNC_HINT =
   "run `jj gh sync`, with `--all-workspaces` where only other workspaces' working copies are on the stack";

@@ -67,6 +67,14 @@ export const Stacks = responseOf<"pull-request-stacks/list">()(
     Schema.Struct({ number: StackNumberSchema, pull_requests: Schema.Array(StackedPullRequest) }),
   ),
 );
+/** What GitHub kept of a stack that it dissolved. */
+export const KeptStack = responseOf<"pull-request-stacks/unstack">()(
+  Schema.Struct({
+    pull_requests: Schema.Array(
+      Schema.Struct({ number: PullRequestNumberSchema, state: Schema.String }),
+    ),
+  }),
+);
 export const PullRequestNodeId = responseOf<"pulls/get">()(
   Schema.Struct({ node_id: Schema.String }),
 );

@@ -1,7 +1,14 @@
-import { type Option, Schema } from "effect";
+import { Array as EffectArray, type Option, Schema } from "effect";
 
 export const PullRequestNumberSchema = Schema.Finite.pipe(Schema.brand("PullRequestNumber"));
 export type PullRequestNumber = typeof PullRequestNumberSchema.Type;
+
+/** The pull requests as `#1, #2`. */
+export const numbered = (pullRequests: readonly PullRequestNumber[]): string =>
+  EffectArray.join(
+    EffectArray.map(pullRequests, (number) => `#${number}`),
+    ", ",
+  );
 
 export const StackNumberSchema = Schema.Finite.pipe(Schema.brand("StackNumber"));
 export type StackNumber = typeof StackNumberSchema.Type;
