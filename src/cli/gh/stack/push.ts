@@ -17,6 +17,7 @@ import type { NotCombined } from "./reconcile";
 import { type SeveralStacks, stackContaining } from "./stacks";
 import { type BranchesDeleted, type ConflictsWithTrunk, syncStack } from "./sync-stack";
 import { type TrunkMismatch, trunkAndDownstack } from "./trunk";
+import { type WouldMerge, keepOthersOpen } from "./would-merge";
 
 interface PushOptions {
   readonly trunk: string;
@@ -35,7 +36,8 @@ export type PushFailed =
   | JjFailed
   | NotAStack
   | SeveralStacks
-  | TrunkMismatch;
+  | TrunkMismatch
+  | WouldMerge;
 
 export type SubmitFailed = BranchesDeleted | ConflictsWithTrunk | NotCombined | PushFailed;
 
@@ -70,6 +72,7 @@ export const push = (
     const bookmarks = EffectArray.map(stack, ({ bookmark }) => bookmark);
     const bases = basesFor(bookmarks, trunk);
     const targets = yield* bookmarkTargets;
+    yield* keepOthersOpen(stack, targets);
     // `jj config list` doesn't snapshot the working copy, so it can run beside `jj log`.
     const [found, pushedDescriptions, ignoreClaudeCodeFooter] = yield* Effect.all(
       [
