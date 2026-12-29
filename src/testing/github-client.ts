@@ -6,6 +6,8 @@ import {
   type Path,
   Option,
   Redacted,
+  Result,
+  Schema,
   String as EffectString,
 } from "effect";
 import { FetchHttpClient } from "effect/http";
@@ -58,6 +60,21 @@ export const callGitHub = <A, E>(
       result,
     };
   });
+
+const decodeJson = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Unknown));
+
+/** The JSON bodies of the requests GitHub received at the path, or at every path. */
+export const bodiesSent = (
+  path?: string,
+): Effect.Effect<readonly unknown[], never, InterceptingProxy> =>
+  InterceptingProxy.use(({ requests }) => requests).pipe(
+    Effect.map((requests) =>
+      EffectArray.map(
+        EffectArray.filter(requests, (request) => path === undefined || request.path === path),
+        ({ body }) => Result.getOrThrow(decodeJson(body)),
+      ),
+    ),
+  );
 
 /** A workflow run as GitHub lists it, whose check suite has the run's id. */
 export const workflowRun = ({

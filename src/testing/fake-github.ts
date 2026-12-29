@@ -8,7 +8,8 @@ import type {
   RemoteStack,
   RequiredChecks,
 } from "../clients/github/types";
-import { fakeGitHubClient, type State } from "./fake-github-client";
+import { fakeGitHubClient } from "./fake-github-client";
+import type { State } from "./fake-github-state";
 import {
   type FakePullRequest,
   openPullRequest,

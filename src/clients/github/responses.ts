@@ -3,6 +3,7 @@ import { Array as EffectArray, Option, Schema } from "effect";
 import { responseOf } from "./openapi";
 import {
   type ListedPullRequest,
+  MergeMethodSchema,
   PullRequestNumberSchema,
   type RemoteStack,
   StackNumberSchema,
@@ -17,9 +18,11 @@ export const CreatedStack = responseOf<"pull-request-stacks/create">()(
   Schema.Struct({ number: StackNumberSchema }),
 );
 const StackOfPullRequest = Schema.Struct({ number: Schema.optionalKey(StackNumberSchema) });
+const AutoMerge = Schema.NullOr(Schema.Struct({ merge_method: MergeMethodSchema }));
 export const PullRequests = responseOf<"pulls/list">()(
   Schema.Array(
     Schema.Struct({
+      auto_merge: AutoMerge,
       base: Schema.Struct({ ref: Schema.String }),
       body: Schema.NullOr(Schema.String),
       draft: Schema.optionalKey(Schema.Boolean),
@@ -75,8 +78,15 @@ export const KeptStack = responseOf<"pull-request-stacks/unstack">()(
     ),
   }),
 );
-export const PullRequestNodeId = responseOf<"pulls/get">()(
-  Schema.Struct({ node_id: Schema.String }),
+export const PullRequestAutoMerge = responseOf<"pulls/get">()(
+  Schema.Struct({ auto_merge: AutoMerge, state: Schema.String }),
+);
+/** What a GraphQL mutation of a pull request needs. */
+export const PullRequestToChange = responseOf<"pulls/get">()(
+  Schema.Struct({
+    node_id: Schema.String,
+    stack: Schema.optionalKey(Schema.NullOr(StackOfPullRequest)),
+  }),
 );
 export const FoundPullRequests = responseOf<"search/issues-and-pull-requests">()(
   Schema.Struct({
@@ -168,12 +178,12 @@ export const BranchProtection = responseOf<"repos/get-branch">()(
 
 const GraphqlErrors = Schema.Array(Schema.Struct({ message: Schema.String }));
 
-export type GraphqlResponse<S extends Schema.Top> = Schema.Struct<{
+type GraphqlResponse<S extends Schema.Top> = Schema.Struct<{
   readonly data: Schema.optionalKey<Schema.NullOr<S>>;
   readonly errors: Schema.optionalKey<typeof GraphqlErrors>;
 }>;
 
-type GraphqlDataSchema<Data, S extends Schema.Top> = S &
+export type GraphqlDataSchema<Data, S extends Schema.Top> = S &
   ([Data] extends [S["Encoded"]] ? unknown : { readonly mismatch: "the generated type" });
 
 /**

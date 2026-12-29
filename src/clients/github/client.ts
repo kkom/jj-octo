@@ -10,6 +10,7 @@ import {
 } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
+import { type AutoMergeRequests, autoMergeRequests } from "./auto-merge";
 import { type CheckReads, checkReads } from "./checks";
 import type { Connection } from "./connection";
 import { failWith, GitHubFailed } from "./failure";
@@ -89,7 +90,8 @@ export class GitHub extends Context.Service<
       readonly branch: string;
       readonly commit: string;
     }) => Effect.Effect<readonly WorkflowRunId[], GitHubFailed>;
-  } & CheckReads &
+  } & AutoMergeRequests &
+    CheckReads &
     OpenPullRequestReads &
     PullRequestWrites &
     StackWrites
@@ -100,7 +102,7 @@ export const GitHubLive = (
   connection: Connection,
 ): Layer.Layer<GitHub, never, HttpClient.HttpClient> => {
   // A cloud session's proxy allows only paths under the repository and `/search/issues`, so other
-  // REST calls go under the repository. Only `markReadyForReview` outside a cloud session calls
+  // REST calls go under the repository. Only `mutatePullRequest`, outside a cloud session, calls
   // `/graphql`.
   const repo = (path: string): string => `/repos/${repository.owner}/${repository.name}${path}`;
   return Layer.effect(
@@ -161,6 +163,7 @@ export const GitHubLive = (
       return {
         approvedPullRequests: (pullRequests) =>
           approvedPullRequests({ json, send }, repository, pullRequests),
+        ...autoMergeRequests({ json, send }, repo),
         ...checkReads({ json, send }, repo),
         ...openPullRequestReads({ json, send }, repository, repo),
         ...pullRequestWrites({ json, send }, repo),

@@ -25,7 +25,15 @@ export interface OpenPullRequest {
   readonly number: PullRequestNumber;
 }
 
+export const MergeMethodSchema = Schema.Literals(["merge", "rebase", "squash"]);
+export type MergeMethod = typeof MergeMethodSchema.Type;
+
 export interface PullRequest extends OpenPullRequest {
+  /**
+   * The method auto-merge merges with, where it's on. In a stack, only the pull request it was
+   * turned on for has it, though it covers those below too.
+   */
+  readonly autoMerge: Option.Option<MergeMethod>;
   readonly body: string;
   /** The stack it's in, if any. */
   readonly stack: Option.Option<StackNumber>;

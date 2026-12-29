@@ -1,12 +1,11 @@
 import { expect } from "bun:test";
 
-import { Effect, Fiber, Layer } from "effect";
-import { TestClock } from "effect/testing";
+import { Effect, Layer } from "effect";
 
 import { GitHubFailed } from "../../clients/github/failure";
 import { squashMergeOnGitHub } from "../../testing/branch-changes";
 import { fakeGitHub, gitHubCalls, setUpPullRequestsAB } from "../../testing/fake-github";
-import { layer } from "../../testing/it-effect";
+import { advancingClock, layer } from "../../testing/it-effect";
 import { merging } from "../../testing/merge";
 import { pushedStack, ScratchRepository } from "../../testing/scratch-repository";
 import { merge } from "./merge";
@@ -37,16 +36,8 @@ const mergedWithRuns = (forbidden = false) =>
     });
   });
 
-// Merges up to `b` with `--cancel-pr-runs`. Advances the clock until the merge ends, since the merge
-// runs jj in real time before it sleeps.
-const mergeCancellingRuns = Effect.gen(function* () {
-  const fiber = yield* Effect.forkChild(merge("b", { cancelPrRuns: true }));
-  yield* TestClock.adjust("5 seconds").pipe(
-    Effect.andThen(Effect.yieldNow),
-    Effect.repeat({ until: () => fiber.pollUnsafe() !== undefined }),
-  );
-  return yield* Fiber.join(fiber);
-});
+// Merges up to `b` with `--cancel-pr-runs`.
+const mergeCancellingRuns = advancingClock(merge("b", { cancelPrRuns: true }), 5);
 
 layer(Layer.merge(pushedStack("a", "b"), fakeGitHub))("merge", (it) => {
   it("with --cancel-pr-runs, cancels the merged pull requests' unfinished runs, and not the trunk's push run", () =>

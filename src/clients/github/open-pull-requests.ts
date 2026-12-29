@@ -59,6 +59,7 @@ export const openPullRequestReads = (
         Effect.map(
           Option.map((listed) => ({
             ...openPullRequestOf(listed),
+            autoMerge: Option.fromNullishOr(listed.auto_merge?.merge_method),
             body: listed.body ?? "",
             stack: Option.fromNullishOr(listed.stack?.number),
             title: listed.title,
