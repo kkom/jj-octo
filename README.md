@@ -36,7 +36,7 @@ A [cloud session](https://code.claude.com/docs/en/claude-code-on-the-web)'s GitH
 
 ### In an Anthropic-hosted environment
 
-The [GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy) rejects GraphQL, so `gh pr` fails there. `jj-octo` uses GitHub's REST API, and the proxy's own route to mark a draft ready for review.
+The [GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy) rejects GraphQL, so `gh pr` fails there. `jj-octo` uses GitHub's REST API, and the proxy's own routes to mark a draft ready for review and to turn auto-merge on or off.
 
 ### In a self-hosted environment
 

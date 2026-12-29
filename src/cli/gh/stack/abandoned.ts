@@ -2,7 +2,7 @@ import { Array as EffectArray, Console, Effect, Option } from "effect";
 
 import { GitHub } from "../../../clients/github/client";
 import type { GitHubFailed } from "../../../clients/github/failure";
-import type { PullRequestNumber } from "../../../clients/github/types";
+import type { PullRequest, PullRequestNumber } from "../../../clients/github/types";
 import type { Jj, JjFailed } from "../../../clients/jj";
 import type { BookmarkTarget } from "./bookmark-targets";
 import { anyOf, changeIdsAt, changeRevset } from "./changes";
@@ -30,23 +30,49 @@ const abandonedBookmarks = (targets: readonly (readonly [string, BookmarkTarget]
     );
   });
 
-/** `left` are the pull requests that the pushed stack no longer holds. */
-export const closeAbandoned = (
+interface Abandoned {
+  readonly bookmark: string;
+  readonly pullRequest: PullRequest;
+}
+
+/**
+ * The open pull requests of the changes abandoned here, among `left`: the pull requests that the
+ * pushed stack no longer holds.
+ */
+export const abandonedPullRequests = (
   left: readonly PullRequestNumber[],
   targets: readonly (readonly [string, BookmarkTarget])[],
-): Effect.Effect<void, GitHubFailed | JjFailed, GitHub | Jj> =>
+): Effect.Effect<readonly Abandoned[], GitHubFailed | JjFailed, GitHub | Jj> =>
   Effect.gen(function* () {
     if (left.length === 0) {
-      return;
+      return [];
     }
     const github = yield* GitHub;
-    for (const bookmark of yield* abandonedBookmarks(targets)) {
-      const open = yield* github.openPullRequest(bookmark);
-      if (Option.isSome(open) && left.includes(open.value.number)) {
-        const { number } = open.value;
-        yield* github.closePullRequest(number);
-        yield* Console.error(`closed #${number}, since the change of ${bookmark} was abandoned`);
-        yield* github.commentOnPullRequest(number, CLOSED_COMMENT);
-      }
+    const bookmarks = yield* abandonedBookmarks(targets);
+    const open = yield* Effect.forEach(
+      bookmarks,
+      (bookmark) =>
+        github
+          .openPullRequest(bookmark)
+          .pipe(Effect.map(Option.map((pullRequest) => ({ bookmark, pullRequest })))),
+      { concurrency: "unbounded" },
+    );
+    return EffectArray.filter(EffectArray.getSomes(open), ({ pullRequest }) =>
+      left.includes(pullRequest.number),
+    );
+  });
+
+export const closeAbandoned = (
+  abandoned: readonly Abandoned[],
+): Effect.Effect<void, GitHubFailed, GitHub> =>
+  Effect.gen(function* () {
+    const github = yield* GitHub;
+    for (const {
+      bookmark,
+      pullRequest: { number },
+    } of abandoned) {
+      yield* github.closePullRequest(number);
+      yield* Console.error(`closed #${number}, since the change of ${bookmark} was abandoned`);
+      yield* github.commentOnPullRequest(number, CLOSED_COMMENT);
     }
   });

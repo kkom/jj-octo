@@ -9,7 +9,9 @@ import {
 } from "effect";
 
 import type { GitHub } from "../clients/github/client";
+import { GitHubFailed } from "../clients/github/failure";
 import {
+  numbered,
   type PullRequestNumber,
   PullRequestNumberSchema,
   StackNumberSchema,
@@ -88,10 +90,17 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
           : record(`cancel run ${run}`).pipe(Effect.as("cancelled" as const));
       }),
     closePullRequest: (number) =>
-      record(`close #${number}`, (current) => ({
-        ...current,
-        open: EffectRecord.filter(current.open, (pullRequest) => pullRequest.number !== number),
-      })),
+      Effect.flatMap(Ref.get(state), ({ options: { closeForbidden = false } }) =>
+        closeForbidden
+          ? rejected(`PATCH /pulls/${number}`, 403)
+          : record(`close #${number}`, (current) => ({
+              ...current,
+              open: EffectRecord.filter(
+                current.open,
+                (pullRequest) => pullRequest.number !== number,
+              ),
+            })),
+      ),
     commentOnPullRequest: (number, body) =>
       Effect.flatMap(Ref.get(state), ({ options: { commentForbidden = false } }) =>
         commentForbidden
@@ -99,7 +108,10 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
           : record(`comment on #${number}: ${body}`),
       ),
     createPullRequest: ({ base, body, draft, head, title }) =>
-      Effect.flatMap(Ref.get(state), ({ created }) => {
+      Effect.flatMap(Ref.get(state), ({ created, options: { createForbidden = false } }) => {
+        if (createForbidden) {
+          return rejected("POST /pulls", 403);
+        }
         const number = PullRequestNumberSchema.make(FIRST_CREATED + created);
         return record(`open ${head} on ${base}${draft ? " as a draft" : ""}`, (current) => ({
           ...current,
@@ -212,23 +224,33 @@ export const fakeGitHubClient = (state: Ref.Ref<State>): GitHub["Service"] => {
       ),
     // GitHub turns off the stack's auto-merge.
     unstack: (number) =>
-      Effect.flatMap(Ref.get(state), ({ stacks }) =>
-        Option.match(
-          EffectArray.findFirst(stacks, (stack) => stack.number === number),
-          {
-            onNone: () => rejected(`POST /stacks/${number}/unstack`, 404),
-            onSome: ({ unmerged }) =>
-              record(`unstack #${number}`, (current) => ({
-                ...current,
-                open: EffectRecord.map(current.open, (pullRequest) =>
-                  unmerged.includes(pullRequest.number)
-                    ? { ...pullRequest, autoMerge: Option.none() }
-                    : pullRequest,
-                ),
-                stacks: EffectArray.filter(current.stacks, (stack) => stack.number !== number),
-              })),
-          },
-        ),
-      ),
+      Effect.gen(function* () {
+        const { options, stacks } = yield* Ref.get(state);
+        const dissolved = EffectArray.findFirst(stacks, (stack) => stack.number === number);
+        if (Option.isNone(dissolved)) {
+          return yield* rejected(`POST /stacks/${number}/unstack`, 404);
+        }
+        const { unmerged } = dissolved.value;
+        const kept = EffectArray.intersection(unmerged, options.queued ?? []);
+        yield* record(`unstack #${number}`, (current) => ({
+          ...current,
+          open: EffectRecord.map(current.open, (pullRequest) =>
+            unmerged.includes(pullRequest.number)
+              ? { ...pullRequest, autoMerge: Option.none() }
+              : pullRequest,
+          ),
+          stacks: EffectArray.flatMap(current.stacks, (stack) => {
+            if (stack.number !== number) {
+              return [stack];
+            }
+            return kept.length === 0 ? [] : [{ number, unmerged: kept }];
+          }),
+        }));
+        if (kept.length > 0) {
+          return yield* GitHubFailed.make({
+            message: `GitHub kept ${numbered(kept)} in stack #${number}`,
+          });
+        }
+      }),
   };
 };

@@ -23,7 +23,7 @@ export const GITHUB_TOKEN: EnvironmentVariable = {
 
 const CLAUDE_CODE_REMOTE: EnvironmentVariable = {
   description:
-    "`true` in a Claude Code cloud session. There, `links --copy` says how to share the links instead of copying them, `publish` marks drafts ready without GraphQL, which the GitHub proxy rejects, and `jj-octo.ignore-claude-code-footer` defaults to `true`.",
+    "`true` in a Claude Code cloud session. There, `links --copy` says how to share the links instead of copying them, `publish` marks drafts ready without GraphQL, which the GitHub proxy rejects, `submit` can't turn auto-merge on again in a stack, and `jj-octo.ignore-claude-code-footer` defaults to `true`.",
   name: "CLAUDE_CODE_REMOTE",
 };
 

@@ -6,7 +6,8 @@ import type { GitHubFailed } from "../../../clients/github/failure";
 import type { Jj, JjFailed } from "../../../clients/jj";
 import type { PrDescriptions } from "../../../clients/pr-descriptions";
 import { IGNORE_CLAUDE_CODE_FOOTER, readSetting } from "../../../settings";
-import { closeAbandoned } from "./abandoned";
+import { abandonedPullRequests, closeAbandoned } from "./abandoned";
+import { autoMergePause, withAutoMergePaused } from "./auto-merge";
 import { type BookmarkTargets, bookmarkTargets } from "./bookmark-targets";
 import { downstackChanges, withoutConflicts } from "./chain";
 import { anyOf, bookmarkRevset, bookmarksAt, type NotAStack, type StackChange } from "./changes";
@@ -14,7 +15,7 @@ import { type DescriptionConflict, descriptionsOf, syncDescription } from "./des
 import { basesFor, mustDissolve, titleAndBody } from "./plan";
 import { checkPush, pushAndRegister, recordAgreed, type SyncedChange } from "./push-and-register";
 import type { NotCombined } from "./reconcile";
-import { type SeveralStacks, stackContaining } from "./stacks";
+import { type SeveralStacks, stackContaining, unmergedOf } from "./stacks";
 import { type BranchesDeleted, type ConflictsWithTrunk, syncStack } from "./sync-stack";
 import { type TrunkMismatch, trunkAndDownstack } from "./trunk";
 import { type WouldMerge, keepOthersOpen } from "./would-merge";
@@ -127,23 +128,6 @@ export const push = (
     const syncedTargets = yield* bookmarkTargets;
     // Before anything changes on GitHub, so a change that jj won't push leaves GitHub as it was.
     yield* checkPush(bookmarks, syncedTargets);
-    // Before the stack changes, so after a failure here the next submit finds the same stack and
-    // closes the rest.
-    yield* closeAbandoned(
-      Option.match(existing, {
-        onNone: () => [],
-        onSome: ({ unmerged }) =>
-          EffectArray.difference(
-            unmerged,
-            EffectArray.map(open, ({ number }) => number),
-          ),
-      }),
-      [...syncedTargets],
-    );
-    // Before the push, which starts workflows at once: their events hold the description GitHub has
-    // by then.
-    yield* sendDescriptions(changes, syncedTargets);
-
     const moving = EffectArray.flatMap(found, ({ base, pullRequest }) =>
       Option.toArray(Option.filter(pullRequest, (current) => current.base !== base)),
     );
@@ -151,14 +135,45 @@ export const push = (
       Option.map(pullRequest, ({ number }) => number),
     );
     const dissolve = mustDissolve(existing, wanted, moving.length > 0);
-    yield* pushAndRegister(changes, {
+    const abandoned = yield* abandonedPullRequests(
+      EffectArray.difference(
+        unmergedOf(existing),
+        EffectArray.map(open, ({ number }) => number),
+      ),
+      [...syncedTargets],
+    );
+    const pause = yield* autoMergePause({
+      abandoned: EffectArray.map(abandoned, ({ pullRequest }) => pullRequest),
+      bottom: EffectArray.head(found).pipe(
+        Option.flatMap(({ pullRequest }) => pullRequest),
+        Option.filter(({ base }) => base === trunk),
+        Option.map(({ number }) => number),
+      ),
       dissolve,
-      draft,
-      existing,
-      moving,
-      targets: syncedTargets,
-      trunk,
+      stack: existing,
+      // A pull request that stays outside a stack, on the trunk, keeps auto-merge.
+      submitted: stack.length === 1 && Option.isNone(existing) && moving.length === 0 ? [] : open,
     });
+    // Before the push, which starts workflows at once: their events hold the description GitHub has
+    // by then.
+    yield* sendDescriptions(changes, syncedTargets);
+    yield* withAutoMergePaused(
+      pause,
+      // Closes the abandoned ones before the stack changes, so after a failure there the next submit
+      // finds the same stack and closes the rest.
+      closeAbandoned(abandoned).pipe(
+        Effect.andThen(
+          pushAndRegister(changes, {
+            dissolve,
+            draft,
+            existing,
+            moving,
+            targets: syncedTargets,
+            trunk,
+          }),
+        ),
+      ),
+    );
     // Last, so a failure here leaves every pull request open and the stack registered.
     if (!draft) {
       for (const { number } of EffectArray.filter(open, (pullRequest) => pullRequest.draft)) {
