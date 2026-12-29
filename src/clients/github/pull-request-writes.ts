@@ -4,6 +4,7 @@ import { HttpClientRequest } from "effect/http";
 import type { GitHubFailed } from "./failure";
 import { bodyOf } from "./openapi";
 import type { Requests } from "./requests";
+import { onceStackSettles } from "./stack-writes";
 import type { PullRequestNumber } from "./types";
 
 export interface PullRequestWrites {
@@ -37,7 +38,7 @@ export const pullRequestWrites = (
   ) =>
     send(
       HttpClientRequest.patch(repo(`/pulls/${pullRequest}`)).pipe(bodyOf<"pulls/update">(changes)),
-    ).pipe(Effect.asVoid);
+    ).pipe(onceStackSettles, Effect.asVoid);
   return {
     closePullRequest: (pullRequest) => update(pullRequest, { state: "closed" }),
     // GitHub keeps a pull request's own comments with its issue.

@@ -10,6 +10,7 @@ import type {
 } from "./graphql/graphql";
 import type { Requests } from "./requests";
 import { graphqlResponseOf, PullRequestNodeId } from "./responses";
+import { onceStackSettles } from "./stack-writes";
 import type { PullRequestNumber } from "./types";
 
 const MarkedPullRequest = Schema.Struct({
@@ -60,7 +61,10 @@ export const markReadyForReview = (
 ): Effect.Effect<void, GitHubFailed> =>
   Effect.flatMap(claudeCodeCloudSession, (cloudSession) =>
     cloudSession
-      ? Effect.asVoid(send(HttpClientRequest.post(`${pullPath}/ccr/ready_for_review`)))
+      ? send(HttpClientRequest.post(`${pullPath}/ccr/ready_for_review`)).pipe(
+          onceStackSettles,
+          Effect.asVoid,
+        )
       : json(PullRequestNodeId)(HttpClientRequest.get(pullPath)).pipe(
           Effect.flatMap(({ node_id }) => json(MarkedReadyForReview)(markReadyRequest(node_id))),
           Effect.flatMap((response) => checkMarkedReady(pullRequest, response)),

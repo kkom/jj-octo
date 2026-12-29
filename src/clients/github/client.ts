@@ -22,7 +22,6 @@ import type { Repository } from "./repository";
 import {
   AnyPullRequests,
   CreatedPullRequest,
-  CreatedStack,
   listedPullRequest,
   remoteStack,
   MergeResult,
@@ -32,11 +31,11 @@ import {
   WorkflowRuns,
 } from "./responses";
 import { approvedPullRequests, type SearchedPullRequest } from "./search";
+import { type StackWrites, stackWrites } from "./stack-writes";
 import {
   type ListedPullRequest,
   type PullRequestNumber,
   type RemoteStack,
-  type StackNumber,
   type WorkflowRunId,
   WorkflowRunIdSchema,
 } from "./types";
@@ -52,10 +51,6 @@ export type CancelOutcome = "cancelled" | "finished";
 export class GitHub extends Context.Service<
   GitHub,
   {
-    readonly addToStack: (
-      stack: StackNumber,
-      pullRequests: readonly PullRequestNumber[],
-    ) => Effect.Effect<void, GitHubFailed>;
     readonly approvedPullRequests: (
       pullRequests: readonly SearchedPullRequest[],
     ) => Effect.Effect<ReadonlySet<PullRequestNumber>, GitHubFailed>;
@@ -67,9 +62,6 @@ export class GitHub extends Context.Service<
       readonly head: string;
       readonly title: string;
     }) => Effect.Effect<PullRequestNumber, GitHubFailed>;
-    readonly createStack: (
-      pullRequests: readonly PullRequestNumber[],
-    ) => Effect.Effect<StackNumber, GitHubFailed>;
     readonly defaultBranch: Effect.Effect<string, GitHubFailed>;
     readonly markReadyForReview: (
       pullRequest: PullRequestNumber,
@@ -96,11 +88,10 @@ export class GitHub extends Context.Service<
       readonly branch: string;
       readonly commit: string;
     }) => Effect.Effect<readonly WorkflowRunId[], GitHubFailed>;
-    /** The stack's pull requests stay open. */
-    readonly unstack: (stack: StackNumber) => Effect.Effect<void, GitHubFailed>;
   } & CheckReads &
     OpenPullRequestReads &
-    PullRequestWrites
+    PullRequestWrites &
+    StackWrites
 >()("jj-octo/clients/github/client/GitHub") {}
 
 export const GitHubLive = (
@@ -179,17 +170,12 @@ export const GitHubLive = (
       const mergeRequest = (path: string) => json(MergeResult)(HttpClientRequest.get(repo(path)));
 
       return {
-        addToStack: (stack, pullRequests) =>
-          send(
-            HttpClientRequest.post(repo(`/stacks/${stack}/add`)).pipe(
-              bodyOf<"pull-request-stacks/add">({ pull_requests: [...pullRequests] }),
-            ),
-          ).pipe(Effect.asVoid),
         approvedPullRequests: (pullRequests) =>
           approvedPullRequests({ json, send }, repository, pullRequests),
         ...checkReads({ json, send }, repo),
         ...openPullRequestReads({ json, send }, repository, repo),
         ...pullRequestWrites({ json, send }, repo),
+        ...stackWrites({ json, send }, repo),
         // GitHub answers 409 for a run that completed after it was listed.
         cancelRun: (run) =>
           send(HttpClientRequest.post(repo(`/actions/runs/${run}/cancel`))).pipe(
@@ -203,12 +189,6 @@ export const GitHubLive = (
           json(CreatedPullRequest)(
             HttpClientRequest.post(repo("/pulls")).pipe(
               bodyOf<"pulls/create">({ base, body, draft, head, title }),
-            ),
-          ).pipe(Effect.map(({ number }) => number)),
-        createStack: (pullRequests) =>
-          json(CreatedStack)(
-            HttpClientRequest.post(repo("/stacks")).pipe(
-              bodyOf<"pull-request-stacks/create">({ pull_requests: [...pullRequests] }),
             ),
           ).pipe(Effect.map(({ number }) => number)),
         defaultBranch: json(RepositoryDetails)(HttpClientRequest.get(repo(""))).pipe(
@@ -276,8 +256,6 @@ export const GitHubLive = (
               ),
             ),
           ),
-        unstack: (stack) =>
-          send(HttpClientRequest.post(repo(`/stacks/${stack}/unstack`))).pipe(Effect.asVoid),
       };
     }),
   );
