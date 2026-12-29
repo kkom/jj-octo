@@ -8,17 +8,18 @@ import {
   type Schema,
   Semaphore,
 } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
 import { type CheckReads, checkReads } from "./checks";
 import type { Connection } from "./connection";
-import { failWith, GitHubFailed, urlOf } from "./failure";
+import { failWith, GitHubFailed } from "./failure";
 import { type OpenPullRequestReads, openPullRequestReads } from "./open-pull-requests";
 import { bodyOf } from "./openapi";
 import { everyPage } from "./pages";
 import { type PullRequestWrites, pullRequestWrites } from "./pull-request-writes";
 import { markReadyForReview } from "./ready-for-review";
 import type { Repository } from "./repository";
+import { decodeBody } from "./requests";
 import {
   AnyPullRequests,
   CreatedPullRequest,
@@ -144,19 +145,7 @@ export const GitHubLive = (
       const json =
         <S extends Schema.Top>(schema: S) =>
         (request: HttpClientRequest.HttpClientRequest) =>
-          send(request).pipe(
-            Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
-            Effect.catchTags({
-              HttpClientError: (error) =>
-                Effect.fail(GitHubFailed.make({ message: error.message })),
-              SchemaError: (error) =>
-                Effect.fail(
-                  GitHubFailed.make({
-                    message: `unexpected response to ${urlOf(request)}: ${error.message}`,
-                  }),
-                ),
-            }),
-          );
+          Effect.flatMap(send(request), (response) => decodeBody(schema, request, response));
 
       const stackOf = (pullRequest: PullRequestNumber) =>
         json(Stacks)(

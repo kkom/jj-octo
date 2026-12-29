@@ -1,11 +1,11 @@
-import { Effect, Schedule } from "effect";
+import { Array as EffectArray, Effect, Schedule } from "effect";
 import { HttpClientRequest } from "effect/http";
 
-import type { GitHubFailed } from "./failure";
+import { GitHubFailed } from "./failure";
 import { bodyOf } from "./openapi";
-import type { Requests } from "./requests";
-import { CreatedStack } from "./responses";
-import type { PullRequestNumber, StackNumber } from "./types";
+import { decodeBody, type Requests } from "./requests";
+import { CreatedStack, KeptStack } from "./responses";
+import { numbered, type PullRequestNumber, type StackNumber } from "./types";
 
 export interface StackWrites {
   readonly addToStack: (
@@ -15,7 +15,7 @@ export interface StackWrites {
   readonly createStack: (
     pullRequests: readonly PullRequestNumber[],
   ) => Effect.Effect<StackNumber, GitHubFailed>;
-  /** The stack's pull requests stay open. */
+  /** The stack's pull requests stay open. Fails where GitHub keeps an open one in the stack. */
   readonly unstack: (stack: StackNumber) => Effect.Effect<void, GitHubFailed>;
 }
 
@@ -52,8 +52,19 @@ export const stackWrites = (
       Effect.map(({ number }) => number),
     ),
   unstack: (stack) =>
-    send(HttpClientRequest.post(repo(`/stacks/${stack}/unstack`))).pipe(
-      onceStackSettles,
-      Effect.asVoid,
-    ),
+    Effect.gen(function* () {
+      const request = HttpClientRequest.post(repo(`/stacks/${stack}/unstack`));
+      const response = yield* onceStackSettles(send(request));
+      if (response.status === 204) {
+        return;
+      }
+      // GitHub answers with what it kept of the stack, such as the merged pull requests.
+      const { pull_requests: kept } = yield* decodeBody(KeptStack, request, response);
+      const open = EffectArray.filter(kept, ({ state }) => state === "open");
+      if (open.length > 0) {
+        return yield* GitHubFailed.make({
+          message: `GitHub kept ${numbered(EffectArray.map(open, ({ number }) => number))} in stack #${stack}, as it does with a pull request that's queued for merge`,
+        });
+      }
+    }),
 });
