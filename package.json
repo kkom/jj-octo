@@ -43,7 +43,7 @@
     "@tsconfig/strictest": "2.0.9",
     "@types/bun": "1.5.0",
     "effect": "4.2.2",
-    "graphql": "17.1.0",
+    "graphql": "17.2.0",
     "oxfmt": "0.85.0",
     "oxlint": "1.100.0",
     "oxlint-tsgolint": "7.1.2000",
